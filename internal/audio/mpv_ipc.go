@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -24,6 +25,7 @@ type MPVBackend struct {
 
 	mu       sync.RWMutex
 	cmd      *exec.Cmd
+	job      io.Closer
 	conn     net.Conn
 	ipcPath  string
 	seq      atomic.Int64
@@ -191,6 +193,10 @@ func (b *MPVBackend) Close() error {
 		_, _ = b.cmd.Process.Wait()
 		b.cmd = nil
 	}
+	if b.job != nil {
+		_ = b.job.Close()
+		b.job = nil
+	}
 	if b.ipcPath != "" {
 		_ = os.Remove(b.ipcPath)
 		b.ipcPath = ""
@@ -227,14 +233,20 @@ func (b *MPVBackend) ensureStarted(ctx context.Context) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	// Best effort: without the job, mpv still plays and a clean quit ends it.
+	job, _ := tieToSaki(cmd.Process)
 
 	conn, err := waitForMPVIPC(ctx, ipcPath, 5*time.Second)
 	if err != nil {
 		_ = cmd.Process.Kill()
+		if job != nil {
+			_ = job.Close()
+		}
 		return err
 	}
 
 	b.cmd = cmd
+	b.job = job
 	b.conn = conn
 	b.ipcPath = ipcPath
 	go b.readLoop(conn)
