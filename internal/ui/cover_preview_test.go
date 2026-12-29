@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
 	"github.com/xiongnemo/saki/internal/models"
 )
 
@@ -236,6 +237,60 @@ func TestDrawInlineUsesSixelInWindowsTerminalWithoutPixelSize(t *testing.T) {
 	}
 	if got := view.ActiveRendererLabel(); got != "Sixel" {
 		t.Fatalf("active renderer = %q, want Sixel", got)
+	}
+}
+
+type inlineCoverScreen struct {
+	tcell.SimulationScreen
+	tty *fakeCoverTty
+}
+
+func (s inlineCoverScreen) Tty() (tcell.Tty, bool) { return s.tty, true }
+
+func TestInlineCoverMakesWayForPagesOnTop(t *testing.T) {
+	simulation := tcell.NewSimulationScreen("UTF-8")
+	if err := simulation.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer simulation.Fini()
+	simulation.SetSize(80, 24)
+	screen := inlineCoverScreen{
+		SimulationScreen: simulation,
+		tty:              &fakeCoverTty{ws: tcell.WindowSize{Width: 80, Height: 24, PixelWidth: 800, PixelHeight: 480}},
+	}
+
+	cover := newCoverPreviewWithRenderer(coverRendererSixel)
+	cover.SetState(models.CurrentState{CurrentTrack: &models.Song{ID: "1", Image: writeTestPNG(t)}})
+	app := &App{pages: tview.NewPages(), cover: cover}
+	app.pages.AddPage("main", cover, true, true)
+	app.pages.SetRect(0, 0, 20, 10)
+	draw := func() string {
+		screen.tty.buf.Reset()
+		screen.Clear()
+		app.beforeDraw(screen)
+		app.pages.Draw(screen)
+		return screen.tty.buf.String()
+	}
+
+	if out := draw(); !strings.Contains(out, "\x1bP0;1q") {
+		t.Fatal("expected an inline image on the main page")
+	}
+
+	app.pages.AddPage(nowPlayingPageName, tview.NewTextView().SetText("on top"), true, true)
+	if out := draw(); strings.Contains(out, "\x1bP0;1q") || !strings.Contains(out, "\x1b[2;2H    ") {
+		t.Fatal("expected the inline image to be erased, not redrawn, under another page")
+	}
+	screen.Show()
+	if r, _, _, _ := simulation.GetContent(0, 0); r != 'o' {
+		t.Fatalf("top left cell = %q, want the page on top", r)
+	}
+	if cover.lastInline.active {
+		t.Fatal("expected the image region to be released")
+	}
+
+	app.pages.RemovePage(nowPlayingPageName)
+	if out := draw(); !strings.Contains(out, "\x1bP0;1q") {
+		t.Fatal("expected the inline image back after the page closed")
 	}
 }
 

@@ -53,6 +53,9 @@ type coverPreview struct {
 	image    image.Image
 
 	lastInline inlineCoverState
+	// covered is set while another page is open on top. Terminals draw inline
+	// images over text, so the cover must not use one then.
+	covered bool
 }
 
 type inlineCoverState struct {
@@ -207,7 +210,7 @@ func (v *coverPreview) Draw(screen tcell.Screen) {
 		return
 	}
 
-	if v.renderer != coverRendererCell && v.drawInline(screen, img, v.imageKey, x, y, width, height) {
+	if !v.covered && v.renderer != coverRendererCell && v.drawInline(screen, img, v.imageKey, x, y, width, height) {
 		v.actual = v.renderer
 		return
 	}
@@ -215,6 +218,15 @@ func (v *coverPreview) Draw(screen tcell.Screen) {
 	v.unlockInline(screen)
 	v.actual = coverRendererCell
 	drawCellCover(screen, img, x, y, width, height, defaultCoverCellRatio)
+}
+
+// SetCovered removes the inline image while another page is open on top. The
+// next Draw after the page closes brings it back.
+func (v *coverPreview) SetCovered(screen coverTerminal, covered bool) {
+	v.covered = covered
+	if covered {
+		v.unlockInline(screen)
+	}
 }
 
 func supportedCoverRenderersLabel() string {

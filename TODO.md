@@ -444,4 +444,5 @@ Status: implemented on branch `windows-fixes`; waiting for a check on Windows.
 - [x] Treat an mpv `end-file` as a finished track only when the file really ended or failed, so Next, Previous and Stop no longer run through the queue.
 - [x] End mpv together with Saki on Windows, also when the terminal tab is closed or Saki is killed.
 - [x] Draw Sixel covers in Windows Terminal, where the console reports no cell pixel size, and scale inline covers smoothly.
+- [x] Take the inline cover image off the screen while another page (Now Playing, Help, popups) is open on top.
 - [ ] Verify on Windows: skip, stop, closing the tab, cover in the queue panel.

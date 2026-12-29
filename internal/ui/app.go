@@ -342,7 +342,18 @@ func (a *App) Run() error {
 		a.showLogin()
 	}
 	go a.consumePlayerUpdates()
+	a.app.SetBeforeDrawFunc(a.beforeDraw)
 	return a.app.SetRoot(a.pages, true).EnableMouse(true).Run()
+}
+
+// beforeDraw keeps the queue's inline cover image from showing through pages
+// opened on top of the main one.
+func (a *App) beforeDraw(screen tcell.Screen) bool {
+	if a.cover != nil && a.pages != nil {
+		front, _ := a.pages.GetFrontPage()
+		a.cover.SetCovered(screen, front != "main")
+	}
+	return false
 }
 
 func (a *App) showLogin() {
