@@ -122,6 +122,11 @@ func (s Scope) CoverPath(coverArtID string) string {
 	return filepath.Join(s.CoversDir(), fmt.Sprintf("%s-%d.jpg", hashString(coverArtID), models.CoverArtSize))
 }
 
+// OldCoverPath is where older releases cached a smaller version of a cover.
+func (s Scope) OldCoverPath(coverArtID string) string {
+	return filepath.Join(s.CoversDir(), hashString(coverArtID)+".jpg")
+}
+
 func (s Scope) CatalogDir() string {
 	return filepath.Join(s.roots.Catalog, s.namespace)
 }

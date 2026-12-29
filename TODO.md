@@ -447,4 +447,5 @@ Status: implemented on branch `windows-fixes`; waiting for a check on Windows.
 - [x] Take the inline cover image off the screen while another page (Now Playing, Help, popups) is open on top.
 - [x] Pick the 256 Sixel colors per cover and write the image in large chunks.
 - [x] Draw inline images in the fullscreen Now Playing view and request covers at 1000 px.
+- [x] Fetch missing covers of cached songs in the background, and show the smaller one from older releases meanwhile.
 - [ ] Verify on Windows: skip, stop, closing the tab, cover in the queue panel.

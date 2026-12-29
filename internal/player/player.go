@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -50,6 +51,9 @@ type Service struct {
 	audioInfo        models.AudioInfo
 	lastError        string
 	lastProgressEmit time.Time
+
+	// coverFetch lets one background cover download run at a time.
+	coverFetch sync.Mutex
 
 	updates chan models.CurrentState
 }
@@ -537,7 +541,11 @@ func (s *Service) loadCurrentAndPlay() error {
 	if err != nil {
 		return err
 	}
-	if coverPath, err := s.cacheCoverArt(s.ctx, track, !isLocalAudioSource(playSource)); err == nil {
+	coverPath, coverErr := s.cacheCoverArt(s.ctx, track, !isLocalAudioSource(playSource))
+	if coverErr != nil {
+		coverPath = s.oldCoverPath(track)
+	}
+	if coverPath != "" {
 		track.Image = coverPath
 	}
 
@@ -591,20 +599,78 @@ func (s *Service) loadCurrentAndPlay() error {
 		}()
 	}
 	s.emit()
+	if coverErr != nil && isLocal && !s.isOffline() {
+		// The audio came from the cache, so playback did not wait for the cover.
+		go s.fetchMissingCover(track)
+	}
 	return nil
+}
+
+// fetchMissingCover downloads the cover of track and shows it if the track is
+// still the current one.
+func (s *Service) fetchMissingCover(track models.Song) {
+	s.coverFetch.Lock()
+	defer s.coverFetch.Unlock()
+	if !s.isCurrentTrack(track.ID) {
+		return
+	}
+	path, err := s.cacheCoverArt(s.ctx, track, true)
+	if err != nil {
+		return
+	}
+
+	s.mu.Lock()
+	if s.currentTrack == nil || s.currentTrack.ID != track.ID {
+		s.mu.Unlock()
+		return
+	}
+	updated := *s.currentTrack
+	updated.Image = path
+	s.currentTrack = &updated
+	s.mu.Unlock()
+	_ = s.media.UpdateNowPlaying(updated)
+	s.emit()
+}
+
+func (s *Service) isCurrentTrack(id string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.currentTrack != nil && s.currentTrack.ID == id
+}
+
+func (s *Service) isOffline() bool {
+	s.mu.RLock()
+	catalog := s.catalog
+	s.mu.RUnlock()
+	router, ok := catalog.(interface{ IsOffline() bool })
+	return ok && router.IsOffline()
+}
+
+func (s *Service) coverScope(endpoint models.Endpoint) cachepaths.Scope {
+	s.mu.RLock()
+	cacheRoot := s.cacheRoot
+	s.mu.RUnlock()
+	account := s.client.ActiveAccount()
+	return cachepaths.NewScope(cacheRoot, account.Username, endpoint.URL, account.LibraryFingerprint)
+}
+
+// oldCoverPath returns the smaller cover an older release cached, if any.
+func (s *Service) oldCoverPath(song models.Song) string {
+	if song.CoverArt == "" {
+		return ""
+	}
+	path := s.coverScope(s.client.ActiveEndpoint()).OldCoverPath(song.CoverArt)
+	if _, err := os.Stat(path); err != nil {
+		return ""
+	}
+	return path
 }
 
 func (s *Service) cacheCoverArt(ctx context.Context, song models.Song, allowNetwork bool) (string, error) {
 	if song.CoverArt == "" {
 		return "", nil
 	}
-	s.mu.RLock()
-	cacheRoot := s.cacheRoot
-	s.mu.RUnlock()
-	account := s.client.ActiveAccount()
-	endpoint := s.client.ActiveEndpoint()
-	scope := cachepaths.NewScope(cacheRoot, account.Username, endpoint.URL, account.LibraryFingerprint)
-	path := scope.CoverPath(song.CoverArt)
+	path := s.coverScope(s.client.ActiveEndpoint()).CoverPath(song.CoverArt)
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
@@ -615,16 +681,37 @@ func (s *Service) cacheCoverArt(ctx context.Context, song models.Song, allowNetw
 	if err != nil {
 		return "", err
 	}
-	scope = cachepaths.NewScope(cacheRoot, account.Username, endpoint.URL, account.LibraryFingerprint)
+	scope := s.coverScope(endpoint)
 	dir := scope.CoversDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	path = scope.CoverPath(song.CoverArt)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := writeCover(path, data); err != nil {
 		return "", err
 	}
 	return path, nil
+}
+
+// writeCover puts the cover in place in one step, since another song may read
+// the same file meanwhile.
+func writeCover(path string, data []byte) error {
+	partial, err := os.CreateTemp(filepath.Dir(path), "*.partial")
+	if err != nil {
+		return err
+	}
+	_, writeErr := partial.Write(data)
+	if err := errors.Join(writeErr, partial.Close()); err != nil {
+		_ = os.Remove(partial.Name())
+		return err
+	}
+	if err := os.Rename(partial.Name(), path); err != nil {
+		_ = os.Remove(partial.Name())
+		if _, statErr := os.Stat(path); statErr != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) consumeAudioEvents() {
