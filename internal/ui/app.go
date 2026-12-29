@@ -73,7 +73,10 @@ type App struct {
 	status  *playingView
 	notice  *tview.TextView
 	playing *nowPlayingView
-	help    *tview.TextView
+	// playingCover outlives the Now Playing page, so that beforeDraw can take
+	// its inline image off the screen after the page closed.
+	playingCover *coverPreview
+	help         *tview.TextView
 
 	currentState models.CurrentState
 
@@ -346,12 +349,18 @@ func (a *App) Run() error {
 	return a.app.SetRoot(a.pages, true).EnableMouse(true).Run()
 }
 
-// beforeDraw keeps the queue's inline cover image from showing through pages
-// opened on top of the main one.
+// beforeDraw keeps inline cover images from showing through pages opened on top
+// of their own, and takes the fullscreen one away when its page closes.
 func (a *App) beforeDraw(screen tcell.Screen) bool {
-	if a.cover != nil && a.pages != nil {
-		front, _ := a.pages.GetFrontPage()
+	if a.pages == nil {
+		return false
+	}
+	front, _ := a.pages.GetFrontPage()
+	if a.cover != nil {
 		a.cover.SetCovered(screen, front != "main")
+	}
+	if a.playingCover != nil {
+		a.playingCover.SetCovered(screen, front != nowPlayingPageName)
 	}
 	return false
 }
@@ -1468,7 +1477,11 @@ func (a *App) renderSearchResults(query string, result models.SearchResult, focu
 }
 
 func (a *App) showNowPlaying(push bool) {
+	if a.playingCover == nil {
+		a.playingCover = newCoverPreview()
+	}
 	view := newNowPlayingView()
+	view.cover = a.playingCover
 	view.onKey = a.handleGlobalKey
 	view.onAction = a.handleNowPlayingAction
 	state := a.currentState

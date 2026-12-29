@@ -5,6 +5,10 @@ import (
 	"strings"
 )
 
+// CoverArtSize is the size in pixels at which covers are requested and cached,
+// enough for the fullscreen Now Playing view.
+const CoverArtSize = 1000
+
 type Song struct {
 	ID                    string `json:"id"`
 	Parent                string `json:"parent"`

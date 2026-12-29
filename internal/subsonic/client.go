@@ -467,7 +467,7 @@ func (c *Client) SongURIAt(baseURL, id string) string {
 }
 
 func (c *Client) CoverArtURI(id string) string {
-	return c.buildURL("getCoverArt", map[string]string{"id": id, "size": "300"})
+	return c.buildURL("getCoverArt", map[string]string{"id": id, "size": strconv.Itoa(models.CoverArtSize)})
 }
 
 func (c *Client) GetCoverArt(ctx context.Context, id string) ([]byte, error) {
@@ -499,7 +499,7 @@ func (c *Client) GetCoverArtWithEndpoint(ctx context.Context, id string) ([]byte
 func (c *Client) getCoverArtFromBase(ctx context.Context, baseURL string, id string) ([]byte, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, c.endpointTimeout())
 	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, c.buildURLAt(baseURL, "getCoverArt", map[string]string{"id": id, "size": "300"}), nil)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, c.buildURLAt(baseURL, "getCoverArt", map[string]string{"id": id, "size": strconv.Itoa(models.CoverArtSize)}), nil)
 	if err != nil {
 		return nil, err
 	}

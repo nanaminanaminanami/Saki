@@ -294,6 +294,45 @@ func TestInlineCoverMakesWayForPagesOnTop(t *testing.T) {
 	}
 }
 
+func TestNowPlayingImageLeavesWithItsPage(t *testing.T) {
+	t.Setenv(coverRendererEnv, "sixel")
+	simulation := tcell.NewSimulationScreen("UTF-8")
+	if err := simulation.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer simulation.Fini()
+	simulation.SetSize(100, 40)
+	screen := inlineCoverScreen{
+		SimulationScreen: simulation,
+		tty:              &fakeCoverTty{ws: tcell.WindowSize{Width: 100, Height: 40, PixelWidth: 1000, PixelHeight: 800}},
+	}
+	app := &App{pages: tview.NewPages(), currentState: models.CurrentState{CurrentTrack: &models.Song{ID: "1", Image: writeTestPNG(t)}}}
+	app.pages.AddPage("main", tview.NewTextView().SetText("main"), true, true)
+	app.pages.SetRect(0, 0, 100, 40)
+	draw := func() string {
+		screen.tty.buf.Reset()
+		screen.Clear()
+		app.beforeDraw(screen)
+		app.pages.Draw(screen)
+		return screen.tty.buf.String()
+	}
+
+	app.showNowPlaying(false)
+	if out := draw(); !strings.Contains(out, "\x1bP0;1q") {
+		t.Fatal("expected an inline image in Now Playing")
+	}
+	if out := draw(); out != "" {
+		t.Fatal("expected an unchanged image not to be sent again")
+	}
+	app.closeNowPlaying()
+	if out := draw(); out == "" || strings.Contains(out, "\x1bP0;1q") {
+		t.Fatal("expected the image to be erased after Now Playing closed")
+	}
+	if app.playingCover.lastInline.active {
+		t.Fatal("expected the image region to be released")
+	}
+}
+
 func writeTestPNG(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cover.png")

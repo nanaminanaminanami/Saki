@@ -3,12 +3,14 @@ package cachepaths
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/xiongnemo/saki/internal/models"
 	"github.com/xiongnemo/saki/internal/paths"
 )
 
@@ -114,8 +116,10 @@ func (s Scope) CoversDir() string {
 	return filepath.Join(s.roots.Covers, s.namespace)
 }
 
+// CoverPath names covers by size too, so smaller ones cached by older releases
+// are not used.
 func (s Scope) CoverPath(coverArtID string) string {
-	return filepath.Join(s.CoversDir(), hashString(coverArtID)+".jpg")
+	return filepath.Join(s.CoversDir(), fmt.Sprintf("%s-%d.jpg", hashString(coverArtID), models.CoverArtSize))
 }
 
 func (s Scope) CatalogDir() string {

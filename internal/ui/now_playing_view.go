@@ -143,6 +143,7 @@ func (v *nowPlayingView) Draw(screen tcell.Screen) {
 	}
 	if v.state.CurrentTrack == nil {
 		v.layout = nowPlayingLayoutHint
+		v.cover.unlockInline(screen)
 		v.drawEmpty(screen, x, y, width, height)
 		return
 	}
@@ -154,6 +155,7 @@ func (v *nowPlayingView) Draw(screen tcell.Screen) {
 	case nowPlayingLayoutTopCover:
 		v.drawTopCover(screen, x, y, width, height)
 	default:
+		v.cover.unlockInline(screen)
 		v.drawRatioHint(screen, x, y, width, height)
 	}
 }
