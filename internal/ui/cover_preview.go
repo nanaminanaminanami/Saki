@@ -1,12 +1,11 @@
 package ui
 
 import (
+	"bufio"
 	"fmt"
 	"hash/fnv"
 	"image"
 	"image/color"
-	"image/color/palette"
-	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
@@ -28,6 +27,9 @@ const (
 	// whatever the font.
 	windowsTerminalSixelCellWidth  = 10
 	windowsTerminalSixelCellHeight = 20
+
+	sixelPaletteSize     = 256
+	sixelWriteBufferSize = 16 * 1024
 )
 
 type coverRenderer string
@@ -385,9 +387,12 @@ func writeInlineCover(out interface {
 			return fmt.Errorf("sixel renderer needs terminal cell dimensions")
 		}
 		resized := resizeImageSmooth(img, width*opts.CellWidth, height*opts.CellHeight)
-		paletted := image.NewPaletted(resized.Bounds(), palette.Plan9)
-		draw.FloydSteinberg.Draw(paletted, paletted.Bounds(), resized, resized.Bounds().Min)
-		return rasterm.SixelWriteImage(out, paletted)
+		// The encoder writes a few bytes at a time, which is slow on a console.
+		buffered := bufio.NewWriterSize(out, sixelWriteBufferSize)
+		if err := rasterm.SixelWriteImage(buffered, ditherToPalette(resized, sixelPaletteSize)); err != nil {
+			return err
+		}
+		return buffered.Flush()
 	default:
 		return fmt.Errorf("renderer %q is not an inline renderer", renderer)
 	}
@@ -557,40 +562,4 @@ func sampleImage(img image.Image, x, y, targetWidth, targetHeight int) color.RGB
 
 func tcellColor(c color.RGBA) tcell.Color {
 	return tcell.NewRGBColor(int32(c.R), int32(c.G), int32(c.B))
-}
-
-// resizeImageSmooth scales src to width x height with bilinear filtering.
-func resizeImageSmooth(src image.Image, width, height int) image.Image {
-	if src == nil || width <= 0 || height <= 0 || src.Bounds().Empty() {
-		return image.NewRGBA(image.Rect(0, 0, 1, 1))
-	}
-	bounds := src.Bounds()
-	pixels := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
-	draw.Draw(pixels, pixels.Bounds(), src, bounds.Min, draw.Src)
-
-	dst := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		y0, y1, fy := bilinearSpan(y, height, bounds.Dy())
-		for x := 0; x < width; x++ {
-			x0, x1, fx := bilinearSpan(x, width, bounds.Dx())
-			topLeft, topRight := pixels.PixOffset(x0, y0), pixels.PixOffset(x1, y0)
-			bottomLeft, bottomRight := pixels.PixOffset(x0, y1), pixels.PixOffset(x1, y1)
-			out := dst.PixOffset(x, y)
-			for c := 0; c < 4; c++ {
-				top := float64(pixels.Pix[topLeft+c])*(1-fx) + float64(pixels.Pix[topRight+c])*fx
-				bottom := float64(pixels.Pix[bottomLeft+c])*(1-fx) + float64(pixels.Pix[bottomRight+c])*fx
-				dst.Pix[out+c] = uint8(top*(1-fy) + bottom*fy + 0.5)
-			}
-		}
-	}
-	return dst
-}
-
-// bilinearSpan returns the two source pixels around target pixel i and the
-// weight of the second.
-func bilinearSpan(i, targetSize, sourceSize int) (int, int, float64) {
-	position := (float64(i)+0.5)*float64(sourceSize)/float64(targetSize) - 0.5
-	position = max(0, min(position, float64(sourceSize-1)))
-	first := int(position)
-	return first, min(first+1, sourceSize-1), position - float64(first)
 }

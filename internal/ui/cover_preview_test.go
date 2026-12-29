@@ -294,22 +294,6 @@ func TestInlineCoverMakesWayForPagesOnTop(t *testing.T) {
 	}
 }
 
-func TestResizeImageSmoothBlendsNeighbours(t *testing.T) {
-	src := image.NewRGBA(image.Rect(5, 5, 7, 6))
-	src.SetRGBA(5, 5, color.RGBA{A: 255})
-	src.SetRGBA(6, 5, color.RGBA{R: 200, G: 200, B: 200, A: 255})
-
-	dst := resizeImageSmooth(src, 4, 2)
-	if got := dst.Bounds(); got.Dx() != 4 || got.Dy() != 2 {
-		t.Fatalf("size = %v, want 4x2", got)
-	}
-	for x, want := range []uint8{0, 50, 150, 200} {
-		if r, _, _, _ := dst.At(x, 1).RGBA(); uint8(r>>8) != want {
-			t.Fatalf("pixel %d = %d, want %d", x, uint8(r>>8), want)
-		}
-	}
-}
-
 func writeTestPNG(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cover.png")

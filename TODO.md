@@ -445,4 +445,5 @@ Status: implemented on branch `windows-fixes`; waiting for a check on Windows.
 - [x] End mpv together with Saki on Windows, also when the terminal tab is closed or Saki is killed.
 - [x] Draw Sixel covers in Windows Terminal, where the console reports no cell pixel size, and scale inline covers smoothly.
 - [x] Take the inline cover image off the screen while another page (Now Playing, Help, popups) is open on top.
+- [x] Pick the 256 Sixel colors per cover and write the image in large chunks.
 - [ ] Verify on Windows: skip, stop, closing the tab, cover in the queue panel.
