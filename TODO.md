@@ -436,3 +436,12 @@ fixed version `1.0.12.0` and no Prerelease flag; a plain manual run,
 `v1.0.12-version-info-98b7d0f232c7` with the Prerelease flag. The amd64 and i686
 executables already carried MSYS2's default `asInvoker` manifest, which MinGW GCC
 links on its own; it is unchanged, and the resource adds none.
+
+## Windows Playback and Cover Fixes
+
+Status: in progress on branch `windows-fixes`.
+
+- [ ] Treat an mpv `end-file` as a finished track only when the file really ended or failed, so Next, Previous and Stop no longer run through the queue.
+- [ ] End mpv together with Saki on Windows, also when the terminal tab is closed or Saki is killed.
+- [ ] Draw Sixel covers in Windows Terminal, where the console reports no cell pixel size, and scale inline covers smoothly.
+- [ ] Verify on Windows: skip, stop, closing the tab, cover in the queue panel.
