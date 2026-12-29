@@ -305,6 +305,12 @@ func (b *MPVBackend) handleMessage(message map[string]any) {
 		name, _ := message["name"].(string)
 		b.handleProperty(name, message["data"])
 	case "end-file":
+		// "loadfile ... replace" and "stop" also end the old file. Only a
+		// natural end or a playback error means the track is finished.
+		switch reason, _ := message["reason"].(string); reason {
+		case "stop", "quit", "redirect":
+			return
+		}
 		b.mu.Lock()
 		b.loaded = false
 		b.paused = true
