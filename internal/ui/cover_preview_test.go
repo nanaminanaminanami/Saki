@@ -267,8 +267,8 @@ func TestInlineCoverMakesWayForPagesOnTop(t *testing.T) {
 	draw := func() string {
 		screen.tty.buf.Reset()
 		screen.Clear()
-		app.beforeDraw(screen)
 		app.pages.Draw(screen)
+		app.afterDraw(screen)
 		return screen.tty.buf.String()
 	}
 
@@ -294,6 +294,83 @@ func TestInlineCoverMakesWayForPagesOnTop(t *testing.T) {
 	}
 }
 
+func TestInlineCoverStaysBehindPopups(t *testing.T) {
+	simulation := tcell.NewSimulationScreen("UTF-8")
+	if err := simulation.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer simulation.Fini()
+	simulation.SetSize(40, 20)
+	screen := inlineCoverScreen{
+		SimulationScreen: simulation,
+		tty:              &fakeCoverTty{ws: tcell.WindowSize{Width: 40, Height: 20, PixelWidth: 400, PixelHeight: 400}},
+	}
+	cover := newCoverPreviewWithRenderer(coverRendererSixel)
+	cover.SetState(models.CurrentState{CurrentTrack: &models.Song{ID: "1", Image: writeTestPNG(t)}})
+	app := &App{pages: tview.NewPages(), cover: cover}
+	app.pages.AddPage("main", cover, true, true)
+	app.pages.SetRect(0, 0, 20, 10)
+	draw := func() string {
+		screen.tty.buf.Reset()
+		screen.Clear()
+		app.pages.Draw(screen)
+		app.afterDraw(screen)
+		screen.Show()
+		return screen.tty.buf.String()
+	}
+	draw()
+
+	popup := tview.NewTextView().SetText("popup")
+	popup.SetRect(25, 2, 10, 3)
+	app.pages.AddPage("popup", popup, false, true)
+	if out := draw(); out != "" {
+		t.Fatal("a popup beside the cover should leave the image alone")
+	}
+
+	popup.SetRect(5, 5, 10, 3)
+	if out := draw(); out != "" {
+		t.Fatal("a popup over the cover should not send the image again")
+	}
+	if r, _, _, _ := simulation.GetContent(5, 5); r != 'p' {
+		t.Fatalf("cell under the popup = %q, want its text", r)
+	}
+	if got := cover.ActiveRendererLabel(); got != "Sixel" {
+		t.Fatalf("renderer under a popup = %q, want Sixel", got)
+	}
+	cells, width, _ := simulation.GetContents()
+	if got := string(cells[5*width+5].Runes); got != "p" {
+		t.Fatalf("shown cell under the popup = %q, want its text", got)
+	}
+
+	app.pages.RemovePage("popup")
+	if out := draw(); strings.Count(out, "\x1bP0;1q") != 1 {
+		t.Fatal("expected the whole image again after the popup closed")
+	}
+	if out := draw(); out != "" {
+		t.Fatal("expected an unchanged image not to be sent again")
+	}
+}
+
+func TestPageOnTopKeepsItsEdgeBesideWideCharacters(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	screen.SetSize(12, 1)
+	tview.Print(screen, "魂音泉", 0, 0, 12, tview.AlignLeft, uiText)
+	screen.SetContent(3, 0, '║', nil, tcell.StyleDefault)
+
+	(&App{}).afterDraw(screen)
+
+	if r, _, _, _ := screen.GetContent(2, 0); r != ' ' {
+		t.Fatalf("cut character = %q, want a blank", r)
+	}
+	if r, _, _, _ := screen.GetContent(0, 0); r != '魂' {
+		t.Fatalf("whole character = %q, want it kept", r)
+	}
+}
+
 func TestNowPlayingImageLeavesWithItsPage(t *testing.T) {
 	t.Setenv(coverRendererEnv, "sixel")
 	simulation := tcell.NewSimulationScreen("UTF-8")
@@ -312,8 +389,8 @@ func TestNowPlayingImageLeavesWithItsPage(t *testing.T) {
 	draw := func() string {
 		screen.tty.buf.Reset()
 		screen.Clear()
-		app.beforeDraw(screen)
 		app.pages.Draw(screen)
+		app.afterDraw(screen)
 		return screen.tty.buf.String()
 	}
 

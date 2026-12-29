@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"bufio"
+	"bytes"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -9,9 +9,11 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/BourgeoisBear/rasterm"
 	"github.com/gdamore/tcell/v2"
@@ -28,8 +30,8 @@ const (
 	windowsTerminalSixelCellWidth  = 10
 	windowsTerminalSixelCellHeight = 20
 
-	sixelPaletteSize     = 256
-	sixelWriteBufferSize = 16 * 1024
+	sixelPaletteSize = 256
+	inlineWriteSize  = 16 * 1024
 )
 
 type coverRenderer string
@@ -55,9 +57,25 @@ type coverPreview struct {
 	image    image.Image
 
 	lastInline inlineCoverState
-	// covered is set while another page is open on top. Terminals draw inline
-	// images over text, so the cover must not use one then.
-	covered bool
+	// marker is the style of the blank cells that Draw leaves where an inline
+	// image goes. Cells with another style afterwards belong to a page on top.
+	marker  tcell.Style
+	pending *inlineCoverRequest
+	encoded encodedCover
+}
+
+// inlineCoverRequest is an inline image that Draw wants on the screen.
+type inlineCoverRequest struct {
+	image               image.Image
+	key                 string
+	x, y, width, height int
+}
+
+// encodedCover keeps the last image as sent, to repeat it after a page on top
+// closed.
+type encodedCover struct {
+	signature string
+	data      []byte
 }
 
 type inlineCoverState struct {
@@ -67,6 +85,8 @@ type inlineCoverState struct {
 	y         int
 	width     int
 	height    int
+	// covered marks the cells, row by row, that show a page on top.
+	covered []bool
 }
 
 type coverTerminal interface {
@@ -83,10 +103,14 @@ func newCoverPreview() *coverPreview {
 	return newCoverPreviewWithRenderer(configuredCoverRenderer())
 }
 
+// coverCount gives every cover its own marker style.
+var coverCount atomic.Int32
+
 func newCoverPreviewWithRenderer(renderer coverRenderer) *coverPreview {
 	view := &coverPreview{
 		Box:      tview.NewBox(),
 		renderer: renderer,
+		marker:   tcell.StyleDefault.Foreground(tcell.NewHexColor(coverCount.Add(1))).Background(uiBackground),
 	}
 	view.SetBorder(true)
 	setPlainTitle(view, "Cover")
@@ -212,8 +236,14 @@ func (v *coverPreview) Draw(screen tcell.Screen) {
 		return
 	}
 
-	if !v.covered && v.renderer != coverRendererCell && v.drawInline(screen, img, v.imageKey, x, y, width, height) {
-		v.actual = v.renderer
+	if v.canDrawInline(screen) {
+		// Pages on top are not drawn yet, so finishInlineCovers sends the image.
+		v.pending = &inlineCoverRequest{image: img, key: v.imageKey, x: x, y: y, width: width, height: height}
+		for row := y; row < y+height; row++ {
+			for column := x; column < x+width; column++ {
+				screen.SetContent(column, row, ' ', nil, v.marker)
+			}
+		}
 		return
 	}
 
@@ -222,13 +252,82 @@ func (v *coverPreview) Draw(screen tcell.Screen) {
 	drawCellCover(screen, img, x, y, width, height, defaultCoverCellRatio)
 }
 
-// SetCovered removes the inline image while another page is open on top. The
-// next Draw after the page closes brings it back.
-func (v *coverPreview) SetCovered(screen coverTerminal, covered bool) {
-	v.covered = covered
-	if covered {
-		v.unlockInline(screen)
+func (v *coverPreview) canDrawInline(screen coverTerminal) bool {
+	if v.renderer == coverRendererCell || v.renderer == coverRendererOff {
+		return false
 	}
+	tty, ok := screen.Tty()
+	if !ok || tty == nil {
+		return false
+	}
+	if v.renderer != coverRendererSixel {
+		return true
+	}
+	cellWidth, cellHeight := terminalCellDimensions(tty)
+	return cellWidth > 0 && cellHeight > 0
+}
+
+// finishInlineCovers runs after all pages are drawn and before the screen is
+// shown. It sends the inline images that Draw asked for, leaves the cells of
+// pages on top to those pages, and removes images that are no longer wanted.
+func finishInlineCovers(screen tcell.Screen, covers ...*coverPreview) {
+	// Removing an image blanks its region, so that has to come first.
+	requests := make([]*inlineCoverRequest, len(covers))
+	masks := make([][]bool, len(covers))
+	for i, cover := range covers {
+		if cover == nil {
+			continue
+		}
+		request := cover.pending
+		cover.pending = nil
+		if request == nil {
+			cover.unlockInline(screen)
+			continue
+		}
+		covered, count := cover.coveredCells(screen, request)
+		if count == len(covered) || (count > 0 && !cover.textReplacesImage()) {
+			cover.unlockInline(screen)
+			if count < len(covered) {
+				cover.drawUncoveredCells(screen, request, covered)
+			}
+			continue
+		}
+		requests[i], masks[i] = request, covered
+	}
+	for i, request := range requests {
+		if request == nil {
+			continue
+		}
+		if !covers[i].drawInlineAround(screen, request, masks[i]) {
+			covers[i].unlockInline(screen)
+			covers[i].drawUncoveredCells(screen, request, masks[i])
+		}
+	}
+}
+
+// textReplacesImage reports whether text written over an image takes its place.
+// Kitty keeps images on a layer of their own.
+func (v *coverPreview) textReplacesImage() bool {
+	return v.renderer != coverRendererKitty
+}
+
+func (v *coverPreview) coveredCells(screen tcell.Screen, request *inlineCoverRequest) ([]bool, int) {
+	covered, count := make([]bool, request.width*request.height), 0
+	for i := range covered {
+		_, _, style, _ := screen.GetContent(request.x+i%request.width, request.y+i/request.width)
+		if style != v.marker {
+			covered[i] = true
+			count++
+		}
+	}
+	return covered, count
+}
+
+func (v *coverPreview) drawUncoveredCells(screen tcell.Screen, request *inlineCoverRequest, covered []bool) {
+	v.actual = coverRendererCell
+	drawCellCoverWhere(screen, request.image, request.x, request.y, request.width, request.height, func(column, row int) bool {
+		return !covered[row*request.width+column]
+	})
 }
 
 func supportedCoverRenderersLabel() string {
@@ -273,55 +372,89 @@ func (v *coverPreview) currentImage() image.Image {
 }
 
 func (v *coverPreview) drawInline(screen coverTerminal, img image.Image, imageKey string, x, y, width, height int) bool {
-	tty, ok := screen.Tty()
-	if !ok || tty == nil {
+	request := &inlineCoverRequest{image: img, key: imageKey, x: x, y: y, width: width, height: height}
+	return v.drawInlineAround(screen, request, nil)
+}
+
+// drawInlineAround puts the image on the screen, except for the covered cells.
+// It sends the image only when it changed or when cells came free again.
+func (v *coverPreview) drawInlineAround(screen coverTerminal, request *inlineCoverRequest, covered []bool) bool {
+	x, y, width, height := request.x, request.y, request.width, request.height
+	if !v.canDrawInline(screen) || width <= 0 || height <= 0 {
 		return false
 	}
+	if covered == nil {
+		covered = make([]bool, width*height)
+	}
+	tty, _ := screen.Tty()
+
 	cellWidth, cellHeight := terminalCellDimensions(tty)
-	if v.renderer == coverRendererSixel && (cellWidth <= 0 || cellHeight <= 0) {
-		return false
+	signature := fmt.Sprintf("%s|%s|%d,%d,%d,%d|%dx%d", v.renderer, request.key, x, y, width, height, cellWidth, cellHeight)
+	shown := v.lastInline.active && v.lastInline.signature == signature
+	if !shown {
+		v.unlockInline(screen)
 	}
-	cellRatio := defaultCoverCellRatio
-	if cellWidth > 0 && cellHeight > 0 {
-		cellRatio = float64(cellWidth) / float64(cellHeight)
+	send := !shown
+	for i := range covered {
+		if shown && v.lastInline.covered[i] && !covered[i] {
+			send = true
+		}
 	}
-	drawX, drawY, drawWidth, drawHeight := fillCoverCells(x, y, width, height, cellRatio)
-	if drawWidth <= 0 || drawHeight <= 0 {
-		return false
+	if send {
+		if v.encoded.signature != signature {
+			var data bytes.Buffer
+			if err := writeInlineCover(&data, v.renderer, request.image, x, y, width, height, inlineCoverOptions{
+				CellWidth:  cellWidth,
+				CellHeight: cellHeight,
+			}); err != nil {
+				return false
+			}
+			v.encoded = encodedCover{signature: signature, data: data.Bytes()}
+		}
+		if err := writeInChunks(tty, v.encoded.data); err != nil {
+			return false
+		}
 	}
 
-	signature := fmt.Sprintf("%s|%s|%d,%d,%d,%d", v.renderer, imageKey, drawX, drawY, drawWidth, drawHeight)
-	if v.lastInline.active && v.lastInline.signature == signature {
-		screen.LockRegion(drawX, drawY, drawWidth, drawHeight, true)
-		v.actual = v.renderer
-		return true
-	}
-
-	v.clearInline(tty)
-	if v.lastInline.active {
-		screen.LockRegion(v.lastInline.x, v.lastInline.y, v.lastInline.width, v.lastInline.height, false)
-	}
-	screen.LockRegion(drawX, drawY, drawWidth, drawHeight, true)
-	err := writeInlineCover(tty, v.renderer, img, drawX, drawY, drawWidth, drawHeight, inlineCoverOptions{
-		CellWidth:  cellWidth,
-		CellHeight: cellHeight,
-	})
-	if err != nil {
-		screen.LockRegion(drawX, drawY, drawWidth, drawHeight, false)
-		v.lastInline = inlineCoverState{}
-		v.actual = coverRendererCell
-		return false
+	// Locked cells keep the image. Unlocking one makes the screen draw its text
+	// again, which is needed when the image was just sent over it.
+	for i := 0; i < len(covered); {
+		start := i
+		for i++; i < len(covered) && i%width != 0 && covered[i] == covered[start]; i++ {
+		}
+		if !covered[start] {
+			screen.LockRegion(x+start%width, y+start/width, i-start, 1, true)
+			continue
+		}
+		for cell := start; cell < i; cell++ {
+			if send || !v.lastInline.covered[cell] {
+				screen.LockRegion(x+cell%width, y+cell/width, 1, 1, false)
+			}
+		}
 	}
 	v.lastInline = inlineCoverState{
 		active:    true,
 		signature: signature,
-		x:         drawX,
-		y:         drawY,
-		width:     drawWidth,
-		height:    drawHeight,
+		x:         x,
+		y:         y,
+		width:     width,
+		height:    height,
+		covered:   covered,
 	}
 	v.actual = v.renderer
 	return true
+}
+
+// writeInChunks avoids console writes that are too large for Windows.
+func writeInChunks(out io.Writer, data []byte) error {
+	for len(data) > 0 {
+		chunk := data[:min(len(data), inlineWriteSize)]
+		if _, err := out.Write(chunk); err != nil {
+			return err
+		}
+		data = data[len(chunk):]
+	}
+	return nil
 }
 
 func (v *coverPreview) unlockInline(screen coverTerminal) {
@@ -387,12 +520,7 @@ func writeInlineCover(out interface {
 			return fmt.Errorf("sixel renderer needs terminal cell dimensions")
 		}
 		resized := resizeImageSmooth(img, width*opts.CellWidth, height*opts.CellHeight)
-		// The encoder writes a few bytes at a time, which is slow on a console.
-		buffered := bufio.NewWriterSize(out, sixelWriteBufferSize)
-		if err := rasterm.SixelWriteImage(buffered, ditherToPalette(resized, sixelPaletteSize)); err != nil {
-			return err
-		}
-		return buffered.Flush()
+		return rasterm.SixelWriteImage(out, ditherToPalette(resized, sixelPaletteSize))
 	default:
 		return fmt.Errorf("renderer %q is not an inline renderer", renderer)
 	}
@@ -515,17 +643,19 @@ func drawCellCover(screen tcell.Screen, img image.Image, x, y, width, height int
 		return
 	}
 	drawX, drawY, drawWidth, drawHeight := fillCoverCells(x, y, width, height, cellRatio)
-	if drawWidth <= 0 || drawHeight <= 0 {
-		return
-	}
-	pixelWidth := drawWidth
-	pixelHeight := drawHeight * 2
-	for row := 0; row < drawHeight; row++ {
-		for col := 0; col < drawWidth; col++ {
-			top := sampleImage(img, col, row*2, pixelWidth, pixelHeight)
-			bottom := sampleImage(img, col, row*2+1, pixelWidth, pixelHeight)
+	drawCellCoverWhere(screen, img, drawX, drawY, drawWidth, drawHeight, func(int, int) bool { return true })
+}
+
+func drawCellCoverWhere(screen tcell.Screen, img image.Image, x, y, width, height int, where func(column, row int) bool) {
+	for row := 0; row < height; row++ {
+		for col := 0; col < width; col++ {
+			if !where(col, row) {
+				continue
+			}
+			top := sampleImage(img, col, row*2, width, height*2)
+			bottom := sampleImage(img, col, row*2+1, width, height*2)
 			style := tcell.StyleDefault.Foreground(tcellColor(top)).Background(tcellColor(bottom))
-			screen.SetContent(drawX+col, drawY+row, '▀', nil, style)
+			screen.SetContent(x+col, y+row, '▀', nil, style)
 		}
 	}
 }

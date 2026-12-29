@@ -448,4 +448,6 @@ Status: implemented on branch `windows-fixes`; waiting for a check on Windows.
 - [x] Pick the 256 Sixel colors per cover and write the image in large chunks.
 - [x] Draw inline images in the fullscreen Now Playing view and request covers at 1000 px.
 - [x] Fetch missing covers of cached songs in the background, and show the smaller one from older releases meanwhile.
+- [x] Keep key presses responsive while a page is open on top: no redraw per mouse move, no block cover repainted each frame.
+- [x] Leave the inline cover in place and let popups draw over it; keep popup borders whole beside wide characters.
 - [ ] Verify on Windows: skip, stop, closing the tab, cover in the queue panel.

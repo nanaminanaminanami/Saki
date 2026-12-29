@@ -73,7 +73,7 @@ type App struct {
 	status  *playingView
 	notice  *tview.TextView
 	playing *nowPlayingView
-	// playingCover outlives the Now Playing page, so that beforeDraw can take
+	// playingCover outlives the Now Playing page, so that afterDraw can take
 	// its inline image off the screen after the page closed.
 	playingCover *coverPreview
 	help         *tview.TextView
@@ -345,24 +345,31 @@ func (a *App) Run() error {
 		a.showLogin()
 	}
 	go a.consumePlayerUpdates()
-	a.app.SetBeforeDrawFunc(a.beforeDraw)
+	a.app.SetAfterDrawFunc(a.afterDraw)
 	return a.app.SetRoot(a.pages, true).EnableMouse(true).Run()
 }
 
-// beforeDraw keeps inline cover images from showing through pages opened on top
-// of their own, and takes the fullscreen one away when its page closes.
-func (a *App) beforeDraw(screen tcell.Screen) bool {
-	if a.pages == nil {
-		return false
+// afterDraw runs when all pages are drawn, before the screen is shown.
+func (a *App) afterDraw(screen tcell.Screen) {
+	blankCutWideCells(screen)
+	finishInlineCovers(screen, a.cover, a.playingCover)
+}
+
+// blankCutWideCells removes wide characters whose right half is under a page on
+// top. The terminal would draw them whole, over the edge of that page.
+func blankCutWideCells(screen tcell.Screen) {
+	width, height := screen.Size()
+	for y := 0; y < height; y++ {
+		for x := 0; x+1 < width; x++ {
+			_, _, style, cellWidth := screen.GetContent(x, y)
+			if cellWidth != 2 {
+				continue
+			}
+			if next, _, _, _ := screen.GetContent(x+1, y); next != ' ' {
+				screen.SetContent(x, y, ' ', nil, style)
+			}
+		}
 	}
-	front, _ := a.pages.GetFrontPage()
-	if a.cover != nil {
-		a.cover.SetCovered(screen, front != "main")
-	}
-	if a.playingCover != nil {
-		a.playingCover.SetCovered(screen, front != nowPlayingPageName)
-	}
-	return false
 }
 
 func (a *App) showLogin() {
