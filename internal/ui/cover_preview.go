@@ -23,6 +23,11 @@ import (
 const (
 	coverRendererEnv      = "SAKI_COVER_RENDERER"
 	defaultCoverCellRatio = 0.5
+
+	// Windows Terminal scales Sixel images as if every cell had this size,
+	// whatever the font.
+	windowsTerminalSixelCellWidth  = 10
+	windowsTerminalSixelCellHeight = 20
 )
 
 type coverRenderer string
@@ -334,7 +339,12 @@ func terminalCellDimensions(tty tcell.Tty) (int, int) {
 	if err != nil {
 		return 0, 0
 	}
-	return ws.CellDimensions()
+	width, height := ws.CellDimensions()
+	if (width <= 0 || height <= 0) && envValue(coverEnv(), "WT_SESSION") != "" {
+		// The Windows console reports the window size in cells only.
+		return windowsTerminalSixelCellWidth, windowsTerminalSixelCellHeight
+	}
+	return width, height
 }
 
 func writeInlineCover(out interface {
@@ -362,7 +372,7 @@ func writeInlineCover(out interface {
 		if opts.CellWidth <= 0 || opts.CellHeight <= 0 {
 			return fmt.Errorf("sixel renderer needs terminal cell dimensions")
 		}
-		resized := resizeImageNearest(img, width*opts.CellWidth, height*opts.CellHeight)
+		resized := resizeImageSmooth(img, width*opts.CellWidth, height*opts.CellHeight)
 		paletted := image.NewPaletted(resized.Bounds(), palette.Plan9)
 		draw.FloydSteinberg.Draw(paletted, paletted.Bounds(), resized, resized.Bounds().Min)
 		return rasterm.SixelWriteImage(out, paletted)
@@ -537,24 +547,38 @@ func tcellColor(c color.RGBA) tcell.Color {
 	return tcell.NewRGBColor(int32(c.R), int32(c.G), int32(c.B))
 }
 
-func resizeImageNearest(src image.Image, width, height int) image.Image {
-	if src == nil || width <= 0 || height <= 0 {
+// resizeImageSmooth scales src to width x height with bilinear filtering.
+func resizeImageSmooth(src image.Image, width, height int) image.Image {
+	if src == nil || width <= 0 || height <= 0 || src.Bounds().Empty() {
 		return image.NewRGBA(image.Rect(0, 0, 1, 1))
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, width, height))
 	bounds := src.Bounds()
+	pixels := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
+	draw.Draw(pixels, pixels.Bounds(), src, bounds.Min, draw.Src)
+
+	dst := image.NewRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < height; y++ {
-		srcY := bounds.Min.Y + int(float64(y)*float64(bounds.Dy())/float64(height))
-		if srcY >= bounds.Max.Y {
-			srcY = bounds.Max.Y - 1
-		}
+		y0, y1, fy := bilinearSpan(y, height, bounds.Dy())
 		for x := 0; x < width; x++ {
-			srcX := bounds.Min.X + int(float64(x)*float64(bounds.Dx())/float64(width))
-			if srcX >= bounds.Max.X {
-				srcX = bounds.Max.X - 1
+			x0, x1, fx := bilinearSpan(x, width, bounds.Dx())
+			topLeft, topRight := pixels.PixOffset(x0, y0), pixels.PixOffset(x1, y0)
+			bottomLeft, bottomRight := pixels.PixOffset(x0, y1), pixels.PixOffset(x1, y1)
+			out := dst.PixOffset(x, y)
+			for c := 0; c < 4; c++ {
+				top := float64(pixels.Pix[topLeft+c])*(1-fx) + float64(pixels.Pix[topRight+c])*fx
+				bottom := float64(pixels.Pix[bottomLeft+c])*(1-fx) + float64(pixels.Pix[bottomRight+c])*fx
+				dst.Pix[out+c] = uint8(top*(1-fy) + bottom*fy + 0.5)
 			}
-			dst.Set(x, y, src.At(srcX, srcY))
 		}
 	}
 	return dst
+}
+
+// bilinearSpan returns the two source pixels around target pixel i and the
+// weight of the second.
+func bilinearSpan(i, targetSize, sourceSize int) (int, int, float64) {
+	position := (float64(i)+0.5)*float64(sourceSize)/float64(targetSize) - 0.5
+	position = max(0, min(position, float64(sourceSize-1)))
+	first := int(position)
+	return first, min(first+1, sourceSize-1), position - float64(first)
 }

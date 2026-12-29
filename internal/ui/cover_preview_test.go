@@ -214,6 +214,47 @@ func TestDrawInlineLocksRegionAndCachesWrite(t *testing.T) {
 	}
 }
 
+func TestDrawInlineUsesSixelInWindowsTerminalWithoutPixelSize(t *testing.T) {
+	for _, key := range []string{"KITTY_WINDOW_ID", "LC_TERMINAL", "TERM", "TERM_PROGRAM", "TMUX", coverRendererEnv} {
+		t.Setenv(key, "")
+	}
+	tty := &fakeCoverTty{ws: tcell.WindowSize{Width: 80, Height: 24}}
+
+	t.Setenv("WT_SESSION", "")
+	view := newCoverPreviewWithRenderer(coverRendererSixel)
+	if view.drawInline(&fakeCoverTerminal{tty: tty}, testImage(), "image-key", 0, 0, 20, 10) {
+		t.Fatal("expected no Sixel output without a known cell size")
+	}
+
+	t.Setenv("WT_SESSION", "test-session")
+	view = newCoverPreview()
+	if !view.drawInline(&fakeCoverTerminal{tty: tty}, testImage(), "image-key", 0, 0, 20, 10) {
+		t.Fatal("expected Sixel output in Windows Terminal")
+	}
+	if !strings.Contains(tty.buf.String(), "\"1;1;200;200") {
+		t.Fatal("expected the image to fill 20x10 cells of 10x20 pixels")
+	}
+	if got := view.ActiveRendererLabel(); got != "Sixel" {
+		t.Fatalf("active renderer = %q, want Sixel", got)
+	}
+}
+
+func TestResizeImageSmoothBlendsNeighbours(t *testing.T) {
+	src := image.NewRGBA(image.Rect(5, 5, 7, 6))
+	src.SetRGBA(5, 5, color.RGBA{A: 255})
+	src.SetRGBA(6, 5, color.RGBA{R: 200, G: 200, B: 200, A: 255})
+
+	dst := resizeImageSmooth(src, 4, 2)
+	if got := dst.Bounds(); got.Dx() != 4 || got.Dy() != 2 {
+		t.Fatalf("size = %v, want 4x2", got)
+	}
+	for x, want := range []uint8{0, 50, 150, 200} {
+		if r, _, _, _ := dst.At(x, 1).RGBA(); uint8(r>>8) != want {
+			t.Fatalf("pixel %d = %d, want %d", x, uint8(r>>8), want)
+		}
+	}
+}
+
 func writeTestPNG(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cover.png")
