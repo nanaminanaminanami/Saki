@@ -868,6 +868,9 @@ func (p *systemTextPopup) InputHandler() func(event *tcell.EventKey, setFocus fu
 
 func (p *systemTextPopup) MouseHandler() func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(p tview.Primitive)) (bool, tview.Primitive) {
 	return p.WrapMouseHandler(func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(p tview.Primitive)) (bool, tview.Primitive) {
+		if isIdleMouseMove(event, action) {
+			return false, nil
+		}
 		x, y := event.Position()
 		if p.saveRect.contains(x, y) && action == tview.MouseLeftClick {
 			p.save()

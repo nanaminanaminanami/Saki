@@ -76,8 +76,8 @@ func (h *helpOverlay) InputHandler() func(*tcell.EventKey, func(tview.Primitive)
 }
 
 func (h *helpOverlay) MouseHandler() func(tview.MouseAction, *tcell.EventMouse, func(tview.Primitive)) (bool, tview.Primitive) {
-	return h.WrapMouseHandler(func(tview.MouseAction, *tcell.EventMouse, func(tview.Primitive)) (bool, tview.Primitive) {
-		return true, h
+	return h.WrapMouseHandler(func(action tview.MouseAction, event *tcell.EventMouse, _ func(tview.Primitive)) (bool, tview.Primitive) {
+		return !isIdleMouseMove(event, action), nil
 	})
 }
 

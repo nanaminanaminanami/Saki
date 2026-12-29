@@ -111,6 +111,9 @@ func (v *nowPlayingView) MouseHandler() func(tview.MouseAction, *tcell.EventMous
 		if event == nil {
 			return true, nil
 		}
+		if isIdleMouseMove(event, action) {
+			return false, nil
+		}
 		if action != tview.MouseLeftClick && action != tview.MouseLeftDoubleClick {
 			return true, nil
 		}

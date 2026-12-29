@@ -93,21 +93,24 @@ func (p *commandPalette) InputHandler() func(*tcell.EventKey, func(tview.Primiti
 func (p *commandPalette) MouseHandler() func(tview.MouseAction, *tcell.EventMouse, func(tview.Primitive)) (bool, tview.Primitive) {
 	return p.WrapMouseHandler(func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(tview.Primitive)) (bool, tview.Primitive) {
 		if event == nil {
-			return true, p
+			return true, nil
 		}
+		if isIdleMouseMove(event, action) {
+			return false, nil
+		}
+		// Return no capture of our own: it would keep all mouse events coming
+		// here even after the palette closed.
+		var capture tview.Primitive
 		if p.input.InRect(event.Position()) {
 			if handler := p.input.MouseHandler(); handler != nil {
-				handler(action, event, setFocus)
+				_, capture = handler(action, event, setFocus)
 			}
-			return true, p.input
-		}
-		if p.list.InRect(event.Position()) {
+		} else if p.list.InRect(event.Position()) {
 			if handler := p.list.MouseHandler(); handler != nil {
-				handler(action, event, setFocus)
+				_, capture = handler(action, event, setFocus)
 			}
-			return true, p.list
 		}
-		return true, p
+		return true, capture
 	})
 }
 

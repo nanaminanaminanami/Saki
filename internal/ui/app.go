@@ -854,6 +854,9 @@ func (a *App) handleMouseCapture(event *tcell.EventMouse, action tview.MouseActi
 	if event == nil {
 		return nil, action
 	}
+	if isIdleMouseMove(event, action) {
+		return event, action
+	}
 	if a.hasSystemEditPopup() {
 		if a.systemPopup != nil {
 			if handler := a.systemPopup.MouseHandler(); handler != nil {
@@ -915,6 +918,13 @@ func (a *App) handleMouseCapture(event *tcell.EventMouse, action tview.MouseActi
 		return nil, action
 	}
 	return event, action
+}
+
+// isIdleMouseMove reports a move without a button held. Pages on top must not
+// consume these: each consumed event redraws the screen, and a stream of them
+// holds up key presses.
+func isIdleMouseMove(event *tcell.EventMouse, action tview.MouseAction) bool {
+	return action == tview.MouseMove && event != nil && event.Buttons() == tcell.ButtonNone
 }
 
 func preservesMouseClickSynthesis(action tview.MouseAction) bool {
