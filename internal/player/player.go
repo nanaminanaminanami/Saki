@@ -319,6 +319,7 @@ func (s *Service) reloadCachedCurrentForSeek(target, duration float64, resume bo
 		URI:             playSource,
 		TrackID:         track.ID,
 		DurationSeconds: float64(track.Duration),
+		CoverPath:       localCover(track),
 	}
 	if err := s.audio.Load(s.ctx, request); err != nil {
 		return err
@@ -556,6 +557,7 @@ func (s *Service) loadCurrentAndPlay() error {
 		URI:             playSource,
 		TrackID:         track.ID,
 		DurationSeconds: float64(track.Duration),
+		CoverPath:       localCover(track),
 	}
 	if err := s.audio.Load(s.ctx, request); err != nil {
 		return err
@@ -655,6 +657,14 @@ func (s *Service) coverScope(endpoint models.Endpoint) cachepaths.Scope {
 }
 
 // oldCoverPath returns the smaller cover an older release cached, if any.
+// localCover is the cover of a track where it is a file, not an address.
+func localCover(track models.Song) string {
+	if strings.Contains(track.Image, "://") {
+		return ""
+	}
+	return track.Image
+}
+
 func (s *Service) oldCoverPath(song models.Song) string {
 	if song.CoverArt == "" {
 		return ""

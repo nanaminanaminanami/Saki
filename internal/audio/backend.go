@@ -21,6 +21,8 @@ type LoadRequest struct {
 	URI             string
 	TrackID         string
 	DurationSeconds float64
+	// CoverPath is the track's cover on disk, or empty.
+	CoverPath string
 }
 
 type Event struct {

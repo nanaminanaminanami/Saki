@@ -58,6 +58,15 @@ func (b *MPVBackend) Load(ctx context.Context, request LoadRequest) error {
 	if err := b.ensureStarted(ctx); err != nil {
 		return err
 	}
+	// On macOS, mpv shows this in Now Playing. It does not use the picture inside
+	// the audio file, and falls back to its own icon.
+	covers := []string{}
+	if request.CoverPath != "" {
+		covers = append(covers, request.CoverPath)
+	}
+	if err := b.setProperty("cover-art-files", covers); err != nil {
+		return err
+	}
 	if err := b.command("loadfile", request.URI, "replace"); err != nil {
 		return err
 	}

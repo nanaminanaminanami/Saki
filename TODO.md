@@ -470,3 +470,4 @@ Status: completed in this fork.
 - [x] Add the `host` cover renderer, which tells the program around Saki where to draw which picture (`SAKI_COVER_FILE`).
 - [x] Fix a deadlock between the UI and the stream proxy when a stream response is very short.
 - [x] Always name the current track's cover in `SAKI_COVER_FILE`, so a host can show it whatever page Saki is on.
+- [x] Hand mpv the cover file with each track, so macOS shows it in Now Playing.
