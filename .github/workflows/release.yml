@@ -24,6 +24,11 @@ env:
 permissions:
   contents: write
 
+# A newer push makes an older build pointless.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Test
@@ -48,11 +53,6 @@ jobs:
     name: Build ${{ matrix.goos }}-${{ matrix.arch_label }}
     needs: test
     runs-on: ${{ matrix.runner }}
-    # What the artifacts were built as, so publishing does not derive it again.
-    # Every matrix entry computes the same values from the same commit.
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
-      release: ${{ steps.meta.outputs.release }}
     # This fork builds only what its owner runs: Apple Silicon and 64-bit Windows.
     # Upstream's Linux, Intel Mac, ARM and 32-bit entries, and the Linux packages, are cut.
     strategy:
@@ -322,62 +322,17 @@ jobs:
           path: ${{ env.ARCHIVE_PATH }}
           if-no-files-found: error
 
-  publish:
-    name: Publish ${{ needs.build.outputs.release == 'true' && 'Release' || 'Dev Prerelease' }}
-    needs: build
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref_type == 'tag')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-
-      # From the build job, never derived a second time: a release's tag, its
-      # artifacts and the version in its binary have to be one string.
-      - id: meta
-        name: Compute release metadata
-        shell: bash
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
-          RELEASE: ${{ needs.build.outputs.release }}
-        run: |
-          set -euo pipefail
-          [ -n "$VERSION" ] || { echo "the build reported no version" >&2; exit 1; }
-          echo "tag=${VERSION}" >> "$GITHUB_OUTPUT"
-          if [ "$RELEASE" = true ]; then
-            echo "name=Saki ${VERSION}" >> "$GITHUB_OUTPUT"
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-            echo "channel=stable" >> "$GITHUB_OUTPUT"
-            echo "headline=Release ${VERSION}." >> "$GITHUB_OUTPUT"
-          else
-            echo "name=Dev prerelease ${VERSION}" >> "$GITHUB_OUTPUT"
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-            echo "channel=nightly" >> "$GITHUB_OUTPUT"
-            echo "headline=Automated prerelease build from \`dev\`." >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish GitHub release
+      # Each system publishes its own file as soon as it is built, into one release
+      # per version. GitHub can take long to find a Mac, and Windows need not wait
+      # for that. If no Mac turns up, "Re-run failed jobs" adds its file later.
+      - name: Publish to the GitHub release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref_type == 'tag')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: ${{ steps.meta.outputs.name }}
-          prerelease: ${{ steps.meta.outputs.prerelease }}
-          make_latest: ${{ steps.meta.outputs.prerelease == 'false' }}
-          generate_release_notes: true
-          files: |
-            dist/*.tar.gz
-            dist/*.zip
+          tag_name: ${{ env.SAKI_VERSION }}
+          name: ${{ env.SAKI_RELEASE == 'true' && 'Saki' || 'Dev prerelease' }} ${{ env.SAKI_VERSION }}
+          prerelease: ${{ env.SAKI_RELEASE != 'true' }}
+          target_commitish: ${{ github.sha }}
+          files: ${{ matrix.goos == 'windows' && 'dist/*.zip' || 'dist/*.tar.gz' }}
           body: |
-            ${{ steps.meta.outputs.headline }}
-
-            Commit: `${{ github.sha }}`
+            Built from `${{ github.sha }}`.

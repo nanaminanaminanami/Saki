@@ -457,3 +457,4 @@ Status: merged into this fork's `dev`; waiting for a check on Windows.
 Status: completed in this fork; not meant for upstream.
 
 - [x] Build only `windows-amd64` and `darwin-arm64`; drop the Linux packages, their smoke tests and the notice to upstream's package repository.
+- [x] Publish each system's file as soon as it is built, so a missing Mac runner does not hold back Windows.
