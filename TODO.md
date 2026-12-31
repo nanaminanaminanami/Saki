@@ -475,10 +475,11 @@ Status: completed in this fork.
 
 ## Discord Status
 
-Status: implemented in this fork; waiting for a check with the real Discord app.
+Status: implemented in this fork and checked on macOS; waiting for a check on Windows.
 
 - [x] Talk to the Discord app over its local socket, on Windows, macOS and Linux, without a new dependency.
 - [x] Show "Listening to" the artist, with title, album, progress and cover; follow seeks; clear on pause, stop and quit.
 - [x] Take the cover's public address from the server (`getAlbumInfo2`), and never pass on one that only works at home.
 - [x] Stay within Discord's five updates in 20 seconds, also while skipping through a queue.
-- [ ] Check with Discord on Windows and Vesktop on macOS.
+- [x] Check on macOS.
+- [ ] Check with Discord on Windows.

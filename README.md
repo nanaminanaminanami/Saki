@@ -45,8 +45,8 @@ top of it, as of 31/12/2026:
 
 ### Still to check
 
-- On Windows: skip, stop, closing the tab, and the cover in the queue panel.
-- Discord status with Discord on Windows and Vesktop on macOS.
+- On Windows: skip, stop, closing the tab, the cover in the queue panel, and
+  Discord status.
 
 Builds are for 64-bit Windows and Apple Silicon only. [TODO.md](TODO.md) has the
 details.
