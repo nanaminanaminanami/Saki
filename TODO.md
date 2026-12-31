@@ -439,7 +439,7 @@ links on its own; it is unchanged, and the resource adds none.
 
 ## Windows Playback and Cover Fixes
 
-Status: implemented on branch `windows-fixes`; waiting for a check on Windows.
+Status: merged into this fork's `dev`; waiting for a check on Windows.
 
 - [x] Treat an mpv `end-file` as a finished track only when the file really ended or failed, so Next, Previous and Stop no longer run through the queue.
 - [x] End mpv together with Saki on Windows, also when the terminal tab is closed or Saki is killed.
@@ -451,3 +451,9 @@ Status: implemented on branch `windows-fixes`; waiting for a check on Windows.
 - [x] Keep key presses responsive while a page is open on top: no redraw per mouse move, no block cover repainted each frame.
 - [x] Leave the inline cover in place and let popups draw over it; keep popup borders whole beside wide characters.
 - [ ] Verify on Windows: skip, stop, closing the tab, cover in the queue panel.
+
+## Fork: Windows and Apple Silicon Builds Only
+
+Status: completed in this fork; not meant for upstream.
+
+- [x] Build only `windows-amd64` and `darwin-arm64`; drop the Linux packages, their smoke tests and the notice to upstream's package repository.

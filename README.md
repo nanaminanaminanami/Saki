@@ -209,6 +209,9 @@ available as a fallback for unsupported or non-Range-capable sources.
 
 ## Release Builds
 
+> [!NOTE]
+> This fork builds only `windows-amd64` and `darwin-arm64`. The rest of this section describes upstream.
+
 Pushes to `dev` build prerelease artifacts for Linux, Windows, and macOS, and
 pushing an exact `vMAJOR.MINOR.PATCH` tag publishes that version as a release. The
 workflow targets `amd64`, `arm64`, and `i686` for Linux and Windows, and
