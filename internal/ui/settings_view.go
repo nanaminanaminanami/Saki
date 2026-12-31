@@ -15,6 +15,7 @@ import (
 	"github.com/rivo/tview"
 	"github.com/rivo/uniseg"
 	"github.com/xiongnemo/saki/internal/cachepaths"
+	"github.com/xiongnemo/saki/internal/discord"
 	"github.com/xiongnemo/saki/internal/i18n"
 	"github.com/xiongnemo/saki/internal/models"
 	"github.com/xiongnemo/saki/internal/subsonic"
@@ -254,6 +255,17 @@ func (v *settingsView) refreshSettingsList() {
 	v.settingsRows = append(v.settingsRows, settingRow{label: "MPV path", value: fallbackText(v.settings.MPVPath, "PATH lookup"), action: func() {
 		v.openTextPopup("MPV path", v.settings.MPVPath, func(value string) error {
 			v.settings.MPVPath = strings.TrimSpace(value)
+			v.refreshSettingsList()
+			return nil
+		})
+	}})
+	v.settingsRows = append(v.settingsRows, settingRow{label: "Discord app ID", value: v.discordText(), action: func() {
+		v.openTextPopup("Discord app ID", v.settings.DiscordAppID, func(value string) error {
+			value = strings.TrimSpace(value)
+			if value != "" && !strings.EqualFold(value, discord.Off) && strings.Trim(value, "0123456789") != "" {
+				return errors.New("the ID is a number; off turns it off")
+			}
+			v.settings.DiscordAppID = value
 			v.refreshSettingsList()
 			return nil
 		})
@@ -1381,6 +1393,18 @@ func (v *settingsView) resolvedConfigRows() []kvRow {
 		{label: "Offline storage", value: offlineLimitText(v.cfg.Settings.OfflineStorageMaxBytes / 1024 / 1024)},
 		{label: "Health interval", value: fmt.Sprintf("%ds", v.cfg.Settings.HealthCheckIntervalSeconds)},
 	}
+}
+
+// discordText is the application ID and how it goes with it.
+func (v *settingsView) discordText() string {
+	text := fallbackText(v.settings.DiscordAppID, "default")
+	if v.app == nil || v.app.discordStatus == nil {
+		return text
+	}
+	if v.settings.DiscordAppID != v.cfg.Settings.DiscordAppID {
+		return text + "  (not saved yet)"
+	}
+	return text + "  (" + v.app.discordStatus() + ")"
 }
 
 func (v *settingsView) mediaSupportRows() []kvRow {

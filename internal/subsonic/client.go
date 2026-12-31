@@ -304,6 +304,29 @@ func (c *Client) GetArtist(ctx context.Context, id string) (models.Artist, error
 	return artist, nil
 }
 
+// AlbumImageURL returns the address under which the server offers an album's
+// cover to others, without a login. Navidrome builds it from its ShareURL, or
+// else from the address this client uses, which others may not be able to reach.
+func (c *Client) AlbumImageURL(ctx context.Context, id string) (string, error) {
+	var wrapped response[albumInfoResponse]
+	if err := c.get(ctx, "getAlbumInfo2", map[string]string{"id": id}, &wrapped); err != nil {
+		return "", err
+	}
+	if err := checkStatus(wrapped.Data.baseResponse); err != nil {
+		return "", err
+	}
+	info := wrapped.Data.AlbumInfo
+	if info == nil {
+		return "", nil
+	}
+	for _, address := range []string{info.MediumImageURL, info.LargeImageURL, info.SmallImageURL} {
+		if address != "" {
+			return address, nil
+		}
+	}
+	return "", nil
+}
+
 func (c *Client) GetAlbum(ctx context.Context, id string) (models.Album, error) {
 	var wrapped response[albumResponse]
 	if err := c.get(ctx, "getAlbum", map[string]string{"id": id}, &wrapped); err != nil {

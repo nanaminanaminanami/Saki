@@ -110,6 +110,7 @@ type App struct {
 
 	startupNotice string
 	terminalTitle string
+	discordStatus func() string
 }
 
 type searchPane int
@@ -157,6 +158,11 @@ func (a *App) setLocale(language string) {
 	if a.help != nil {
 		a.help.SetText(tview.Escape(localizedControlsHelpText()))
 	}
+}
+
+// SetDiscordStatus sets where the settings page asks how the Discord status is.
+func (a *App) SetDiscordStatus(status func() string) {
+	a.discordStatus = status
 }
 
 func (a *App) SetOfflineRouter(router *offline.Router) {

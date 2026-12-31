@@ -472,3 +472,13 @@ Status: completed in this fork.
 - [x] Always name the current track's cover in `SAKI_COVER_FILE`, so a host can show it whatever page Saki is on.
 - [x] Hand mpv the cover file with each track, so macOS shows it in Now Playing.
 - [x] Pass next, previous, stop and play from macOS (media keys, Control Center, headphones) through mpv to Saki's queue.
+
+## Discord Status
+
+Status: implemented in this fork; waiting for a check with the real Discord app.
+
+- [x] Talk to the Discord app over its local socket, on Windows, macOS and Linux, without a new dependency.
+- [x] Show "Listening to" the artist, with title, album, progress and cover; follow seeks; clear on pause, stop and quit.
+- [x] Take the cover's public address from the server (`getAlbumInfo2`), and never pass on one that only works at home.
+- [x] Stay within Discord's five updates in 20 seconds, also while skipping through a queue.
+- [ ] Check with Discord on Windows and Vesktop on macOS.

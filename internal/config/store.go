@@ -128,6 +128,7 @@ func normalizeAccount(account models.Account) models.Account {
 }
 
 func normalizeSettings(settings models.Settings) models.Settings {
+	settings.DiscordAppID = strings.TrimSpace(settings.DiscordAppID)
 	if settings.Colors != models.ColorsSaki {
 		settings.Colors = models.ColorsAuto
 	}

@@ -178,6 +178,7 @@ type Endpoint struct {
 type Settings struct {
 	Language                   string  `json:"language"`
 	Colors                     string  `json:"colors"`
+	DiscordAppID               string  `json:"discordAppId"`
 	AudioBackend               string  `json:"audioBackend"`
 	MPVPath                    string  `json:"mpvPath"`
 	CacheDir                   string  `json:"cacheDir"`

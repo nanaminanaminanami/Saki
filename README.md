@@ -62,6 +62,21 @@ screen can set:
   and its place in cells there as JSON, and the host draws the picture.
   `cover` in it is always the current track's cover, for hosts that show only that.
 
+## Discord Status
+
+Saki can show what is playing as your Discord status: "Listening to" the artist,
+with title, album, cover and progress. It talks to the Discord app on the same
+computer, needs no login, and takes the status away on pause and on quit.
+
+- **Set it up:** make an application at
+  [discord.com/developers](https://discord.com/developers/applications), copy its
+  Application ID, and enter that as **Discord app ID** in System settings. The
+  row also says how it goes. `off` turns the status off.
+- **Covers:** Discord's servers load the picture themselves, so it needs an
+  address on the public internet. Saki asks the server for one and leaves the
+  cover out if there is none. In Navidrome, set `ShareURL` to a public address
+  that serves `/share/img/`, which is all that is needed.
+
 ## Screenshots
 
 ### Overview

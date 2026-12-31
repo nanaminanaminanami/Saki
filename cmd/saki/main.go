@@ -15,6 +15,7 @@ import (
 	"github.com/xiongnemo/saki/internal/audio"
 	"github.com/xiongnemo/saki/internal/cachepaths"
 	"github.com/xiongnemo/saki/internal/config"
+	"github.com/xiongnemo/saki/internal/discord"
 	"github.com/xiongnemo/saki/internal/instancelock"
 	"github.com/xiongnemo/saki/internal/mediaintegration"
 	"github.com/xiongnemo/saki/internal/migrate"
@@ -192,6 +193,13 @@ func runTUI() error {
 	if err := media.Init(); err != nil {
 		log.Printf("media integration disabled: %v", err)
 	}
+	presence := discord.New(musicPlayer.State, client.AlbumImageURL)
+	presence.SetAppID(cfg.Settings.DiscordAppID)
+	go presence.Run(ctx)
+	defer func() {
+		cancel()
+		presence.Wait()
+	}()
 	var syncMu sync.Mutex
 
 	applyConfig := func(next models.Config) models.Config {
@@ -223,6 +231,7 @@ func runTUI() error {
 			startHealthChecks()
 		}
 		musicPlayer.SetCacheRoot(next.Settings.CacheDir)
+		presence.SetAppID(next.Settings.DiscordAppID)
 		cfgMu.Lock()
 		cfg = next
 		cfgMu.Unlock()
@@ -234,6 +243,7 @@ func runTUI() error {
 		app.SetStartupNotice("Using files from older Saki locations; quit and run saki migrate")
 	}
 	app.SetOfflineRouter(router)
+	app.SetDiscordStatus(presence.Status)
 	app.SetLocalStatus(func(statusCtx context.Context, id string) (bool, bool) {
 		_, cached := proxy.CachedPath(id)
 		downloaded := downloads.HasAny(statusCtx, id)
