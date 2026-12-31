@@ -60,6 +60,7 @@ screen can set:
   `accent`, `danger`.
 - `SAKI_COVER_RENDERER=host` with `SAKI_COVER_FILE`: Saki writes the cover's file
   and its place in cells there as JSON, and the host draws the picture.
+  `cover` in it is always the current track's cover, for hosts that show only that.
 
 ## Screenshots
 

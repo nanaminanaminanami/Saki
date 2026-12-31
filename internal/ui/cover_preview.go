@@ -280,12 +280,15 @@ func finishInlineCovers(screen tcell.Screen, covers ...*coverPreview) {
 	// Removing an image blanks its region, so that has to come first.
 	requests := make([]*inlineCoverRequest, len(covers))
 	masks := make([][]bool, len(covers))
-	hosted, hostedHere := hostCover{}, false
+	hosted, hostedHere, current := hostCover{}, false, ""
 	for i, cover := range covers {
 		if cover == nil {
 			continue
 		}
-		hostedHere = hostedHere || cover.renderer == coverRendererHost
+		if cover.renderer == coverRendererHost && !hostedHere {
+			// The first one is the queue's, which follows every track change.
+			hostedHere, current = true, cover.currentCoverPath()
+		}
 		request := cover.pending
 		cover.pending = nil
 		if request == nil {
@@ -321,6 +324,7 @@ func finishInlineCovers(screen tcell.Screen, covers ...*coverPreview) {
 		}
 	}
 	if hostedHere {
+		hosted.Cover = current
 		reportHostCover(hosted)
 	}
 }

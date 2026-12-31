@@ -151,7 +151,7 @@ func TestHostCoverIsReportedUnlessCovered(t *testing.T) {
 	}
 	screen, _ := drawAt(t, cover, 20, 10)
 	finishInlineCovers(screen, cover)
-	if got := read(); got != (hostCover{Path: picture, X: 1, Y: 1, Width: 18, Height: 8}) {
+	if got := read(); got != (hostCover{Path: picture, X: 1, Y: 1, Width: 18, Height: 8, Cover: picture}) {
 		t.Fatalf("reported %+v", got)
 	}
 	screen, _ = drawAt(t, cover, 20, 10)
@@ -159,5 +159,13 @@ func TestHostCoverIsReportedUnlessCovered(t *testing.T) {
 	finishInlineCovers(screen, cover)
 	if got := read(); got.Path != "" {
 		t.Fatalf("a covered picture was reported: %+v", got)
+	} else if got.Cover != picture {
+		t.Fatalf("the current cover is missing while it is not shown: %+v", got)
+	}
+	// Not drawn at all, as on the album list of a narrow screen.
+	hostCoverLast = nil
+	finishInlineCovers(screen, cover)
+	if got := read(); got != (hostCover{Cover: picture}) {
+		t.Fatalf("reported %+v without a place", got)
 	}
 }

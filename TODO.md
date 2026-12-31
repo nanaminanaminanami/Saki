@@ -469,3 +469,4 @@ Status: completed in this fork.
 - [x] Show only the cover in Now Playing where neither layout fits, and put the track in the title.
 - [x] Add the `host` cover renderer, which tells the program around Saki where to draw which picture (`SAKI_COVER_FILE`).
 - [x] Fix a deadlock between the UI and the stream proxy when a stream response is very short.
+- [x] Always name the current track's cover in `SAKI_COVER_FILE`, so a host can show it whatever page Saki is on.

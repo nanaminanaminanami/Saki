@@ -9,7 +9,8 @@ import (
 // coverFileEnv names a file for the "host" cover renderer. A program that shows
 // Saki in a part of its own screen cannot pass terminal images through, so Saki
 // writes there which picture belongs where, in cells, and the host draws it. An
-// empty path means no picture.
+// empty path means no picture there. The file also names the current track's
+// cover, for hosts that show it on their own.
 const coverFileEnv = "SAKI_COVER_FILE"
 
 type hostCover struct {
@@ -18,6 +19,8 @@ type hostCover struct {
 	Y      int    `json:"y"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
+	// Cover is the current track's cover, whether or not Saki shows it now.
+	Cover string `json:"cover"`
 }
 
 var (
@@ -25,11 +28,15 @@ var (
 	hostCoverLast *hostCover
 )
 
-func (v *coverPreview) hostCover(request *inlineCoverRequest) hostCover {
+func (v *coverPreview) currentCoverPath() string {
 	if v.state.CurrentTrack == nil {
-		return hostCover{}
+		return ""
 	}
-	path := localCoverPath(v.state.CurrentTrack.Image)
+	return localCoverPath(v.state.CurrentTrack.Image)
+}
+
+func (v *coverPreview) hostCover(request *inlineCoverRequest) hostCover {
+	path := v.currentCoverPath()
 	if path == "" {
 		return hostCover{}
 	}
