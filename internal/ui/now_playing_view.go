@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
@@ -27,6 +26,8 @@ const (
 	nowPlayingLayoutHint nowPlayingLayout = iota
 	nowPlayingLayoutSideCover
 	nowPlayingLayoutTopCover
+	// Only the cover, with the track in the title: for every other shape.
+	nowPlayingLayoutCoverOnly
 )
 
 type nowPlayingAction int
@@ -131,6 +132,16 @@ func (v *nowPlayingView) MouseHandler() func(tview.MouseAction, *tcell.EventMous
 }
 
 func (v *nowPlayingView) Draw(screen tcell.Screen) {
+	_, _, outerWidth, outerHeight := v.GetRect()
+	coverOnly := v.state.CurrentTrack != nil && chooseNowPlayingLayout(outerWidth-2, outerHeight-2) == nowPlayingLayoutCoverOnly
+	// A host has a frame and a title of its own around Saki.
+	v.SetBorder(!coverOnly || v.cover.renderer != coverRendererHost)
+	v.cover.SetBorder(!coverOnly)
+	if coverOnly {
+		v.SetTitle(" " + tview.Escape(playingTitle(v.state)) + " ")
+	} else {
+		setViewTitle(v, "Now Playing")
+	}
 	v.Box.DrawForSubclass(screen, v)
 	x, y, width, height := v.GetInnerRect()
 	v.coverRect = settingsRect{}
@@ -151,16 +162,33 @@ func (v *nowPlayingView) Draw(screen tcell.Screen) {
 		return
 	}
 
-	v.layout = chooseNowPlayingLayout(width, height)
+	v.layout = chooseNowPlayingLayout(outerWidth-2, outerHeight-2)
 	switch v.layout {
 	case nowPlayingLayoutSideCover:
 		v.drawSideCover(screen, x, y, width, height)
 	case nowPlayingLayoutTopCover:
 		v.drawTopCover(screen, x, y, width, height)
 	default:
-		v.cover.unlockInline(screen)
-		v.drawRatioHint(screen, x, y, width, height)
+		coverWidth, coverHeight := topCoverSize(width, height, v.coverImageRatio())
+		v.coverRect = settingsRect{x: x + (width-coverWidth)/2, y: y + (height-coverHeight)/2, width: coverWidth, height: coverHeight}
+		v.drawCover(screen, v.coverRect)
 	}
+}
+
+// playingTitle is the track in one line, for titles.
+func playingTitle(state models.CurrentState) string {
+	if state.CurrentTrack == nil {
+		return "Saki"
+	}
+	mark := "‖ "
+	if state.Playing {
+		mark = "▶ "
+	}
+	title := mark + fallbackNowPlayingText(state.CurrentTrack.Title)
+	if artist := strings.TrimSpace(state.CurrentTrack.Artist); artist != "" {
+		title += " - " + artist
+	}
+	return title
 }
 
 func chooseNowPlayingLayout(width, height int) nowPlayingLayout {
@@ -174,7 +202,7 @@ func chooseNowPlayingLayout(width, height int) nowPlayingLayout {
 	if width >= nowPlayingTopMinWidth && height >= nowPlayingTopMinHeight && ratio >= 1.1 && ratio <= 2.8 {
 		return nowPlayingLayoutTopCover
 	}
-	return nowPlayingLayoutHint
+	return nowPlayingLayoutCoverOnly
 }
 
 func (v *nowPlayingView) drawEmpty(screen tcell.Screen, x, y, width, height int) {
@@ -191,26 +219,6 @@ func (v *nowPlayingView) drawEmpty(screen tcell.Screen, x, y, width, height int)
 		color := uiMuted
 		if i == 0 {
 			color = uiText
-		}
-		tview.Print(screen, row, x, startY+i, width, tview.AlignCenter, color)
-	}
-	v.lastRows = rows
-}
-
-func (v *nowPlayingView) drawRatioHint(screen tcell.Screen, x, y, width, height int) {
-	rows := []string{
-		i18n.T("Now Playing needs a different terminal shape."),
-		fmt.Sprintf("Try at least %dx%d for side-cover or %dx%d for top-cover layout.", nowPlayingSideMinWidth, nowPlayingSideMinHeight, nowPlayingTopMinWidth, nowPlayingTopMinHeight),
-		i18n.T("Resize the terminal or press Esc to return."),
-	}
-	startY := y + max(0, (height-len(rows))/2)
-	for i, row := range rows {
-		if startY+i >= y+height {
-			return
-		}
-		color := uiMuted
-		if i == 0 {
-			color = uiTitle
 		}
 		tview.Print(screen, row, x, startY+i, width, tview.AlignCenter, color)
 	}
@@ -405,7 +413,7 @@ func drawNowPlayingButton(screen tcell.Screen, rect settingsRect, label string, 
 	if screen == nil || rect.width <= 0 || rect.height <= 0 {
 		return
 	}
-	style := tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(color)
+	style := tcell.StyleDefault.Foreground(uiOnAccent).Background(color)
 	text := " " + label + " "
 	drawPlainText(screen, rect.x, rect.y, text, style)
 }

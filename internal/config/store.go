@@ -128,6 +128,9 @@ func normalizeAccount(account models.Account) models.Account {
 }
 
 func normalizeSettings(settings models.Settings) models.Settings {
+	if settings.Colors != models.ColorsSaki {
+		settings.Colors = models.ColorsAuto
+	}
 	switch strings.ToLower(strings.TrimSpace(settings.Language)) {
 	case "zh-cn", "zh", "zh_cn", "chinese":
 		settings.Language = models.LanguageChinese

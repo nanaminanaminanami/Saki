@@ -42,6 +42,8 @@ var connectionModeLabels = []string{"Auto", "Offline"}
 var connectionModeValues = []string{models.ConnectionModeAuto, models.ConnectionModeOffline}
 var downloadVariantLabels = []string{"Stream", "Raw"}
 var downloadVariantValues = []string{models.DownloadVariantStream, models.DownloadVariantRaw}
+var colorsLabels = []string{"Match terminal", "Saki"}
+var colorsValues = []string{models.ColorsAuto, models.ColorsSaki}
 var languageLabels = []string{"Auto", "English", "中文"}
 var languageValues = []string{models.LanguageAuto, models.LanguageEnglish, models.LanguageChinese}
 
@@ -148,6 +150,20 @@ func (v *settingsView) refreshSettingsList() {
 			if v.app != nil {
 				v.app.setLocale(v.settings.Language)
 			}
+			v.refreshSettingsList()
+			return nil
+		})
+	}})
+	colors := 0
+	if v.settings.Colors == models.ColorsSaki {
+		colors = 1
+	}
+	v.settingsRows = append(v.settingsRows, settingRow{label: "Colors (next start)", value: i18n.T(colorsLabels[colors]), action: func() {
+		v.openChoicePopup(i18n.T("Colors"), localizedChoices(colorsLabels), colors, func(index int) error {
+			if index < 0 || index >= len(colorsValues) {
+				return errors.New("invalid colors")
+			}
+			v.settings.Colors = colorsValues[index]
 			v.refreshSettingsList()
 			return nil
 		})
@@ -392,7 +408,7 @@ func (v *settingsView) drawTabs(screen tcell.Screen) {
 		}
 		style := tcell.StyleDefault.Foreground(uiTitle).Background(uiBackground)
 		if systemTab(index) == v.activeTab {
-			style = tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent).Bold(true)
+			style = tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent).Bold(true)
 		}
 		v.tabRects = append(v.tabRects, settingsRect{x: col, y: y, width: tabWidth, height: 1})
 		drawPlainText(screen, col, y, text[:tabWidth], style)
@@ -482,9 +498,9 @@ func (v *settingsView) drawSettingsRows(screen tcell.Screen) {
 		valueColor := uiText
 		if selected {
 			background = uiAccent
-			labelColor = tcell.ColorBlack
-			valueColor = tcell.ColorBlack
-			fillLine(screen, rect.x, y, rect.width, tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent).Bold(true))
+			labelColor = uiOnAccent
+			valueColor = uiOnAccent
+			fillLine(screen, rect.x, y, rect.width, tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent).Bold(true))
 		}
 		labelStyle := tcell.StyleDefault.Foreground(labelColor).Background(background)
 		valueStyle := tcell.StyleDefault.Foreground(valueColor).Background(background)
@@ -522,9 +538,9 @@ func (v *settingsView) drawSaveButton(screen tcell.Screen) {
 	if v.saveButtonRect.width <= 0 || v.saveButtonRect.height <= 0 {
 		return
 	}
-	style := tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent)
+	style := tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent)
 	if v.saveFocused {
-		style = tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiTitle).Bold(true)
+		style = tcell.StyleDefault.Foreground(uiOnTitle).Background(uiTitle).Bold(true)
 	}
 	drawPlainText(screen, v.saveButtonRect.x, v.saveButtonRect.y, " Save ", style)
 }
@@ -833,8 +849,8 @@ func (p *systemTextPopup) Draw(screen tcell.Screen) {
 	buttonY := popupY + popupHeight - 2
 	p.saveRect = settingsRect{x: innerX, y: buttonY, width: 8, height: 1}
 	p.cancelRect = settingsRect{x: innerX + 10, y: buttonY, width: 10, height: 1}
-	drawStyledText(screen, p.saveRect.x, p.saveRect.y, p.saveRect.width, " "+i18n.T("Save")+" ", tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent).Bold(true))
-	drawStyledText(screen, p.cancelRect.x, p.cancelRect.y, p.cancelRect.width, " "+i18n.T("Cancel")+" ", tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent))
+	drawStyledText(screen, p.saveRect.x, p.saveRect.y, p.saveRect.width, " "+i18n.T("Save")+" ", tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent).Bold(true))
+	drawStyledText(screen, p.cancelRect.x, p.cancelRect.y, p.cancelRect.width, " "+i18n.T("Cancel")+" ", tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent))
 	help := i18n.T("F2 save | Esc close")
 	if p.message != "" {
 		help = p.message

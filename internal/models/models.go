@@ -177,6 +177,7 @@ type Endpoint struct {
 
 type Settings struct {
 	Language                   string  `json:"language"`
+	Colors                     string  `json:"colors"`
 	AudioBackend               string  `json:"audioBackend"`
 	MPVPath                    string  `json:"mpvPath"`
 	CacheDir                   string  `json:"cacheDir"`
@@ -197,6 +198,8 @@ const (
 	LanguageAuto          = "auto"
 	LanguageEnglish       = "en"
 	LanguageChinese       = "zh-CN"
+	ColorsAuto            = "auto"
+	ColorsSaki            = "saki"
 	ConnectionModeAuto    = "auto"
 	ConnectionModeOffline = "offline"
 	DownloadVariantStream = "stream"

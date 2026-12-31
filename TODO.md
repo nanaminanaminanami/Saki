@@ -458,3 +458,14 @@ Status: completed in this fork; not meant for upstream.
 
 - [x] Build only `windows-amd64` and `darwin-arm64`; drop the Linux packages, their smoke tests and the notice to upstream's package repository.
 - [x] Publish each system's file as soon as it is built, so a missing Mac runner does not hold back Windows.
+
+## Colors, Small Windows and Hosts
+
+Status: completed in this fork.
+
+- [x] Mark the focused form field with a marker, bold label and accent color; move between fields with up and down.
+- [x] Use the terminal's own colors by default, or a host's through `SAKI_COLORS`; keep the Saki palette as a setting.
+- [x] Fit popups and login to narrow screens; let content and queue take turns below 84 columns; drop Controls on low screens.
+- [x] Show only the cover in Now Playing where neither layout fits, and put the track in the title.
+- [x] Add the `host` cover renderer, which tells the program around Saki where to draw which picture (`SAKI_COVER_FILE`).
+- [x] Fix a deadlock between the UI and the stream proxy when a stream response is very short.

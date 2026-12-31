@@ -1267,21 +1267,21 @@ func TestNowPlayingViewResponsiveLayouts(t *testing.T) {
 		t.Fatalf("top status should use full row width: %+v", top.statusRect)
 	}
 
-	hint := newNowPlayingView()
-	hint.SetState(state)
-	hintScreen := tcell.NewSimulationScreen("")
-	if err := hintScreen.Init(); err != nil {
+	small := newNowPlayingView()
+	small.SetState(state)
+	smallScreen := tcell.NewSimulationScreen("")
+	if err := smallScreen.Init(); err != nil {
 		t.Fatal(err)
 	}
-	defer hintScreen.Fini()
-	hintScreen.SetSize(42, 14)
-	hint.SetRect(0, 0, 42, 14)
-	hint.Draw(hintScreen)
-	if hint.layout != nowPlayingLayoutHint {
-		t.Fatalf("small layout = %v, want hint", hint.layout)
+	defer smallScreen.Fini()
+	smallScreen.SetSize(42, 14)
+	small.SetRect(0, 0, 42, 14)
+	small.Draw(smallScreen)
+	if small.layout != nowPlayingLayoutCoverOnly {
+		t.Fatalf("small layout = %v, want the cover alone", small.layout)
 	}
-	if !strings.Contains(strings.Join(hint.lastRows, "\n"), "Try at least") {
-		t.Fatalf("hint rows missing ratio guidance: %q", hint.lastRows)
+	if small.coverRect.height != 12 || !strings.Contains(screenRowText(smallScreen, 0, 42), "▶ Title - Artist") {
+		t.Fatalf("small layout: cover %+v, title row %q", small.coverRect, screenRowText(smallScreen, 0, 42))
 	}
 }
 

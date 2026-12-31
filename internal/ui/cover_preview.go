@@ -42,6 +42,7 @@ const (
 	coverRendererKitty coverRenderer = "kitty"
 	coverRendererIterm coverRenderer = "iterm"
 	coverRendererSixel coverRenderer = "sixel"
+	coverRendererHost  coverRenderer = "host"
 	coverRendererOff   coverRenderer = "off"
 )
 
@@ -142,6 +143,8 @@ func selectCoverRenderer(requested string, env map[string]string) coverRenderer 
 		return coverRendererIterm
 	case coverRendererSixel:
 		return coverRendererSixel
+	case coverRendererHost:
+		return coverRendererHost
 	}
 
 	if isTmuxEnv(env) {
@@ -256,6 +259,9 @@ func (v *coverPreview) canDrawInline(screen coverTerminal) bool {
 	if v.renderer == coverRendererCell || v.renderer == coverRendererOff {
 		return false
 	}
+	if v.renderer == coverRendererHost {
+		return true
+	}
 	tty, ok := screen.Tty()
 	if !ok || tty == nil {
 		return false
@@ -274,10 +280,12 @@ func finishInlineCovers(screen tcell.Screen, covers ...*coverPreview) {
 	// Removing an image blanks its region, so that has to come first.
 	requests := make([]*inlineCoverRequest, len(covers))
 	masks := make([][]bool, len(covers))
+	hosted, hostedHere := hostCover{}, false
 	for i, cover := range covers {
 		if cover == nil {
 			continue
 		}
+		hostedHere = hostedHere || cover.renderer == coverRendererHost
 		request := cover.pending
 		cover.pending = nil
 		if request == nil {
@@ -285,6 +293,15 @@ func finishInlineCovers(screen tcell.Screen, covers ...*coverPreview) {
 			continue
 		}
 		covered, count := cover.coveredCells(screen, request)
+		if cover.renderer == coverRendererHost {
+			// The blocks stay underneath, for when the host shows no picture.
+			cover.drawUncoveredCells(screen, request, covered)
+			cover.actual = coverRendererHost
+			if count == 0 {
+				hosted = cover.hostCover(request)
+			}
+			continue
+		}
 		if count == len(covered) || (count > 0 && !cover.textReplacesImage()) {
 			cover.unlockInline(screen)
 			if count < len(covered) {
@@ -302,6 +319,9 @@ func finishInlineCovers(screen tcell.Screen, covers ...*coverPreview) {
 			covers[i].unlockInline(screen)
 			covers[i].drawUncoveredCells(screen, request, masks[i])
 		}
+	}
+	if hostedHere {
+		reportHostCover(hosted)
 	}
 }
 
@@ -352,6 +372,8 @@ func coverRendererLabel(renderer coverRenderer) string {
 		return "iTerm2"
 	case coverRendererSixel:
 		return "Sixel"
+	case coverRendererHost:
+		return "Host"
 	case coverRendererOff:
 		return "Off"
 	default:

@@ -49,6 +49,18 @@ Saki is a cross-platform Subsonic Audio Klient for Individuals. It's a terminal-
 - Windows SMTC integration through a small C++/WinRT DLL shim.
 - Versioned builds and `--version` / `-v` output with branch, commit, and dirty state.
 
+## Colors and Hosts
+
+Saki uses the terminal's own colors. **Colors** in System settings switches back
+to Saki's palette on the next start. A program that shows Saki inside its own
+screen can set:
+
+- `SAKI_COLORS`: its colors, such as `accent=#c76b84,text=#e3c4cd`. Names:
+  `background`, `panel`, `field`, `border`, `title`, `label`, `text`, `muted`,
+  `accent`, `danger`.
+- `SAKI_COVER_RENDERER=host` with `SAKI_COVER_FILE`: Saki writes the cover's file
+  and its place in cells there as JSON, and the host draws the picture.
+
 ## Screenshots
 
 ### Overview

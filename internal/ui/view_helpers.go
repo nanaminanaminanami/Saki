@@ -44,7 +44,7 @@ func styleList(list *tview.List) {
 
 func applyListFocusStyle(list *tview.List, focused bool) {
 	if focused {
-		list.SetSelectedStyle(tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent).Bold(true))
+		list.SetSelectedStyle(tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent).Bold(true))
 		return
 	}
 	list.SetSelectedStyle(tcell.StyleDefault.Foreground(uiTitle).Background(uiField))

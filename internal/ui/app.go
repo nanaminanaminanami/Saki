@@ -29,6 +29,8 @@ var (
 	uiMuted      = tcell.GetColor("#9aa8b4")
 	uiAccent     = tcell.GetColor("#00d1d1")
 	uiDanger     = tcell.GetColor("#ff5c75")
+	uiOnAccent   = tcell.ColorBlack
+	uiOnTitle    = tcell.ColorBlack
 )
 
 var (
@@ -107,6 +109,7 @@ type App struct {
 	history   []func()
 
 	startupNotice string
+	terminalTitle string
 }
 
 type searchPane int
@@ -129,6 +132,7 @@ type searchFocusTarget struct {
 }
 
 func New(ctx context.Context, cancel context.CancelFunc, store config.Store, cfg models.Config, client *subsonic.Client, player *player.Service, media mediaintegration.MediaIntegration, applyConfig func(models.Config) models.Config) *App {
+	applyColors(cfg.Settings.Colors, handedOverColors())
 	configureTheme()
 	i18n.SetCurrent(cfg.Settings.Language)
 	app := &App{
@@ -199,7 +203,9 @@ func (a *App) notifyLocalStatusChanged(message string) {
 	if a.app == nil {
 		return
 	}
-	a.app.QueueUpdateDraw(func() {
+	// Not on the caller's goroutine: the stream proxy calls this before it ends
+	// its response, and the UI may be waiting for that very response.
+	go a.app.QueueUpdateDraw(func() {
 		if a.visibleRefresh != nil {
 			a.visibleRefresh()
 		}
@@ -353,6 +359,10 @@ func (a *App) Run() error {
 func (a *App) afterDraw(screen tcell.Screen) {
 	blankCutWideCells(screen)
 	finishInlineCovers(screen, a.cover, a.playingCover)
+	if title := playingTitle(a.currentState); title != a.terminalTitle {
+		a.terminalTitle = title
+		screen.SetTitle(title)
+	}
 }
 
 // blankCutWideCells removes wide characters whose right half is under a page on
@@ -404,13 +414,13 @@ func (a *App) showLogin() {
 		field.SetPlaceholder("https://server-a; https://server-b")
 	}
 
+	hint := tview.NewTextView().SetTextColor(uiMuted).SetText("  " + i18n.T("Up/Down: move   Enter: next or press"))
 	box := tview.NewFlex().
 		SetDirection(tview.FlexRow).
-		AddItem(nil, 0, 1, false).
-		AddItem(form, 13, 1, true).
-		AddItem(nil, 0, 1, false)
+		AddItem(form, 0, 1, true).
+		AddItem(hint, 1, 0, false)
 
-	a.pages.AddAndSwitchToPage("login", center(box, 104, 17), true)
+	a.pages.AddAndSwitchToPage("login", center(box, 104, 14), true)
 }
 
 func (a *App) login(cfg models.Config) {
@@ -485,12 +495,10 @@ func (a *App) showMain() {
 		AddItem(a.content, 0, 1, true).
 		AddItem(a.status, playingPanelHeight, 0, false).
 		AddItem(a.notice, 1, 0, false).
-		AddItem(a.help, 4, 0, false)
+		AddItem(a.help, controlsHeight, 0, false)
 	right := a.queuePanel()
 
-	root := tview.NewFlex().
-		AddItem(left, 0, 1, true).
-		AddItem(right, 36, 0, false)
+	root := newMainLayout(a, left, right)
 
 	root.SetInputCapture(a.handleGlobalKey)
 	a.pages.AddAndSwitchToPage("main", root, true)
@@ -1811,7 +1819,7 @@ func configureTheme() {
 		PrimaryTextColor:            uiText,
 		SecondaryTextColor:          uiLabel,
 		TertiaryTextColor:           uiMuted,
-		InverseTextColor:            tcell.ColorBlack,
+		InverseTextColor:            uiOnAccent,
 		ContrastSecondaryTextColor:  uiTitle,
 	}
 }
@@ -1824,9 +1832,9 @@ func styleForm(form *tview.Form) {
 	form.SetLabelColor(uiLabel)
 	form.SetFieldBackgroundColor(uiField)
 	form.SetFieldTextColor(uiText)
-	form.SetButtonBackgroundColor(uiAccent)
-	form.SetButtonTextColor(tcell.ColorBlack)
-	form.SetButtonActivatedStyle(tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiTitle).Bold(true))
+	form.SetButtonBackgroundColor(uiField)
+	form.SetButtonTextColor(uiText)
+	form.SetButtonActivatedStyle(tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent).Bold(true))
 	for i := 0; i < form.GetFormItemCount(); i++ {
 		switch item := form.GetFormItem(i).(type) {
 		case *tview.InputField:
@@ -1838,23 +1846,14 @@ func styleForm(form *tview.Form) {
 			item.SetLabelColor(uiLabel)
 			item.SetFieldBackgroundColor(uiField)
 			item.SetFieldTextColor(uiText)
-			item.SetFocusedStyle(tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent).Bold(true))
+			item.SetFocusedStyle(tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent).Bold(true))
 			item.SetListStyles(
 				tcell.StyleDefault.Foreground(uiText).Background(uiPanel),
-				tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(uiAccent).Bold(true),
+				tcell.StyleDefault.Foreground(uiOnAccent).Background(uiAccent).Bold(true),
 			)
 		}
 	}
-}
-
-func center(item tview.Primitive, width, height int) tview.Primitive {
-	return tview.NewFlex().
-		AddItem(nil, 0, 1, false).
-		AddItem(tview.NewFlex().SetDirection(tview.FlexRow).
-			AddItem(nil, 0, 1, false).
-			AddItem(item, height, 0, true).
-			AddItem(nil, 0, 1, false), width, 0, true).
-		AddItem(nil, 0, 1, false)
+	showFormFocus(form)
 }
 
 func stateString(state models.CurrentState) string {
