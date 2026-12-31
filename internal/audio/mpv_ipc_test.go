@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"context"
 	"net"
+	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xiongnemo/saki/internal/models"
 )
@@ -71,5 +74,41 @@ func TestMPVLoadHandsOverTheCover(t *testing.T) {
 		}
 		_ = ours.Close()
 		_ = mpv.Close()
+	}
+}
+
+func TestMPVPassesMediaKeysOn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows sends media keys to Saki itself")
+	}
+	if _, err := exec.LookPath("mpv"); err != nil {
+		t.Skip("mpv is not installed")
+	}
+	// Out of the way of a Saki that is playing.
+	t.Setenv("MPV_HOME", t.TempDir())
+	backend := NewMPVBackend(models.Settings{})
+	defer backend.Close()
+	if err := backend.ensureStarted(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, binding := range mpvMediaKeys {
+		if err := backend.command("keypress", binding.key); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.After(5 * time.Second)
+		for got := false; !got; {
+			select {
+			case event := <-backend.Events():
+				if event.Type != EventCommand {
+					continue
+				}
+				if event.Command != binding.command {
+					t.Fatalf("%s gave %q, want %q", binding.key, event.Command, binding.command)
+				}
+				got = true
+			case <-deadline:
+				t.Fatalf("%s did not reach Saki", binding.key)
+			}
+		}
 	}
 }

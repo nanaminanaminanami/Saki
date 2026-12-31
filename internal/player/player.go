@@ -747,11 +747,33 @@ func (s *Service) consumeAudioEvents() {
 			case audio.EventFormat:
 				s.updateAudioInfo(event.AudioInfo)
 				s.emitProgress(true)
+			case audio.EventCommand:
+				s.runAudioCommand(event.Command)
 			default:
 				s.emit()
 			}
 		case <-s.ctx.Done():
 			return
+		}
+	}
+}
+
+// runAudioCommand does what a media button outside Saki asks for.
+func (s *Service) runAudioCommand(command audio.Command) {
+	switch command {
+	case audio.CommandNext:
+		s.Next()
+	case audio.CommandPrevious:
+		s.Previous()
+	case audio.CommandStop:
+		s.Stop()
+	case audio.CommandPlay:
+		s.Play()
+	case audio.CommandToggle:
+		if s.audio.IsPlaying() {
+			s.Pause()
+		} else {
+			s.Play()
 		}
 	}
 }

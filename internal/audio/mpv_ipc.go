@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,22 @@ import (
 	"github.com/xiongnemo/saki/internal/models"
 	"github.com/xiongnemo/saki/internal/paths"
 )
+
+// mpvMediaKeys are the media buttons that need Saki's queue. mpv has one file
+// at a time, so its own next and previous do nothing, and its stop quits mpv.
+var mpvMediaKeys = []struct {
+	key     string
+	command Command
+}{
+	{"NEXT", CommandNext},
+	{"PREV", CommandPrevious},
+	{"STOP", CommandStop},
+	{"PLAYONLY", CommandPlay},
+	{"PLAY", CommandToggle},
+	{"PLAYPAUSE", CommandToggle},
+}
+
+const mpvMessagePrefix = "saki-"
 
 type MPVBackend struct {
 	settings models.Settings
@@ -265,7 +282,17 @@ func (b *MPVBackend) ensureStarted(ctx context.Context) error {
 	_ = b.commandLocked("observe_property", 3, "pause")
 	_ = b.commandLocked("observe_property", 4, "volume")
 	_ = b.commandLocked("set_property", "volume", b.volume*100)
+	// Windows sends the buttons to Saki itself, and both would act on them.
+	if runtime.GOOS != "windows" {
+		b.bindMediaKeysLocked()
+	}
 	return nil
+}
+
+func (b *MPVBackend) bindMediaKeysLocked() {
+	for _, binding := range mpvMediaKeys {
+		_ = b.commandLocked("keybind", binding.key, "script-message "+mpvMessagePrefix+string(binding.command))
+	}
 }
 
 func (b *MPVBackend) findMPV() (string, error) {
@@ -325,6 +352,18 @@ func (b *MPVBackend) handleMessage(message map[string]any) {
 	case "property-change":
 		name, _ := message["name"].(string)
 		b.handleProperty(name, message["data"])
+	case "client-message":
+		args, _ := message["args"].([]any)
+		if len(args) == 0 {
+			return
+		}
+		text, _ := args[0].(string)
+		for _, binding := range mpvMediaKeys {
+			if text == mpvMessagePrefix+string(binding.command) {
+				b.emit(Event{Type: EventCommand, Command: binding.command})
+				return
+			}
+		}
 	case "end-file":
 		// "loadfile ... replace" and "stop" also end the old file. Only a
 		// natural end or a playback error means the track is finished.
@@ -359,6 +398,7 @@ func (b *MPVBackend) handleProperty(name string, data any) {
 	case "pause":
 		if value, ok := data.(bool); ok {
 			b.paused = value
+			b.emitLocked(Event{Type: EventPaused})
 		}
 	case "volume":
 		if value, ok := floatValue(data); ok {

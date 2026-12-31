@@ -478,3 +478,36 @@ func eventually(t *testing.T, condition func() bool) {
 		}
 	}
 }
+
+func TestMediaButtonsFromThePlayerMoveTheQueue(t *testing.T) {
+	backend := newFakeAudio()
+	service := New(subsonic.NewClient(nil), backend, newFakeMedia())
+	defer service.Close()
+	tracks := []models.Song{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+	service.mu.Lock()
+	service.source = func(_ context.Context, id string) (string, error) { return "/cache/" + id, nil }
+	service.playlist.Entries = tracks
+	service.currentTrack = &tracks[0]
+	service.mu.Unlock()
+
+	for _, step := range []struct {
+		command audio.Command
+		track   string
+		playing bool
+	}{
+		{audio.CommandPlay, "a", true},
+		{audio.CommandNext, "b", true},
+		{audio.CommandNext, "c", true},
+		{audio.CommandPrevious, "b", true},
+		{audio.CommandToggle, "b", false},
+		{audio.CommandToggle, "b", true},
+		{audio.CommandStop, "b", false},
+		{audio.CommandPlay, "b", true},
+	} {
+		backend.events <- audio.Event{Type: audio.EventCommand, Command: step.command}
+		eventually(t, func() bool {
+			state := service.State()
+			return state.CurrentTrack != nil && state.CurrentTrack.ID == step.track && state.Playing == step.playing
+		})
+	}
+}

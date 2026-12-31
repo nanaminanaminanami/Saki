@@ -471,3 +471,4 @@ Status: completed in this fork.
 - [x] Fix a deadlock between the UI and the stream proxy when a stream response is very short.
 - [x] Always name the current track's cover in `SAKI_COVER_FILE`, so a host can show it whatever page Saki is on.
 - [x] Hand mpv the cover file with each track, so macOS shows it in Now Playing.
+- [x] Pass next, previous, stop and play from macOS (media keys, Control Center, headphones) through mpv to Saki's queue.

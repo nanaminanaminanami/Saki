@@ -15,6 +15,21 @@ const (
 	EventBuffering
 	EventBufferProgress
 	EventFormat
+	// EventPaused: playback was paused or resumed, maybe from outside Saki.
+	EventPaused
+	// EventCommand: the player's owner is asked to do Event.Command.
+	EventCommand
+)
+
+// Command is a media button pressed outside Saki that reached the player.
+type Command string
+
+const (
+	CommandNext     Command = "next"
+	CommandPrevious Command = "previous"
+	CommandStop     Command = "stop"
+	CommandPlay     Command = "play"
+	CommandToggle   Command = "toggle"
 )
 
 type LoadRequest struct {
@@ -35,6 +50,7 @@ type Event struct {
 	BufferedBytes   int64
 	TotalBytes      int64
 	AudioInfo       models.AudioInfo
+	Command         Command
 }
 
 type Backend interface {
