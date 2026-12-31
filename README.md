@@ -12,6 +12,45 @@
 > [!WARNING]  
 > Proceed with your own risk. This project is not fully tested and has known bugs. While the author is working on it, you are also welcome to submit issues and feature requests.
 
+## What This Fork Changes
+
+This is a fork of [xiongnemo/Saki](https://github.com/xiongnemo/Saki). Changes on
+top of it, as of 31/12/2026:
+
+### Fixed
+
+- **Queue:** Next, Previous and Stop no longer run through the queue when mpv is
+  the backend.
+- **mpv on Windows:** mpv ends together with Saki, also when the terminal tab is
+  closed or Saki is killed.
+- **Freeze:** the UI and the stream proxy no longer deadlock on a very short
+  stream response.
+- **Covers in Windows Terminal:** Sixel covers are drawn, scaled smoothly, with
+  colours picked per cover.
+- **Covers and pages on top:** a cover no longer shows through pages opened over
+  it, and popups draw over it cleanly.
+- **Missing covers:** songs played from the cache fetch their cover in the
+  background.
+- **Slow keys:** moving the mouse no longer redraws everything while a page is
+  open on top.
+
+### Added
+
+- Real pictures in fullscreen Now Playing.
+- Album cover in macOS Now Playing; media keys, Control Centre and headphone
+  buttons reach Saki's queue.
+- [Discord status](#discord-status), on by default.
+- The terminal's own colours, a visible form focus, and layouts for small windows.
+- Covers and colours for programs that show Saki inside their own window.
+
+### Still to check
+
+- On Windows: skip, stop, closing the tab, and the cover in the queue panel.
+- Discord status with Discord on Windows and Vesktop on macOS.
+
+Builds are for 64-bit Windows and Apple Silicon only. [TODO.md](TODO.md) has the
+details.
+
 ## What Is Saki?
 
 Saki is a cross-platform Subsonic Audio Klient for Individuals. It's a terminal-based music player for Subsonic-compatible music servers, a successor of [SonicLair.Cli](https://github.com/xiongnemo/SonicLair.Cli) and derived from the CLI version of [SonicLair.Net](https://github.com/thelinkin3000/SonicLair.NET), but rewritten in Go with a TUI built on `tview` and `tcell`.
