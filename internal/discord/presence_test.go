@@ -205,6 +205,16 @@ func TestOffAndGone(t *testing.T) {
 	}
 }
 
+func TestAppIDSetting(t *testing.T) {
+	p := New(nil, nil)
+	for setting, want := range map[string]string{"": DefaultAppID, " 42 ": "42", "off": "", "Off": ""} {
+		p.SetAppID(setting)
+		if p.appID != want {
+			t.Errorf("setting %q gives app ID %q, want %q", setting, p.appID, want)
+		}
+	}
+}
+
 func TestPublicImage(t *testing.T) {
 	long := strings.Repeat("x", 230)
 	for link, want := range map[string]string{

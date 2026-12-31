@@ -11,8 +11,8 @@ import (
 )
 
 // DefaultAppID is the Discord application whose name and icon the status
-// carries. It is public. Empty means no status unless the settings name one.
-const DefaultAppID = ""
+// carries. It is public. Another one can be set in the settings.
+const DefaultAppID = "1588065652399411323"
 
 // Off in the settings turns the status off even with a DefaultAppID.
 const Off = "off"
